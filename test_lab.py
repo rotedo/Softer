@@ -136,4 +136,17 @@ sw = open("lab_results/t_swing.md").read()
 assert "FAILED" not in sw and "STEP 1" in sw and "STEP 2" in sw, sw[:3000]
 print(sw[:1500])
 print("OK   swing mode")
+cfg.reset()
+import pump_multi as MU
+job = {"name": "t_multi", "mode": "multi", "end": "2026-11-20", "days": 20, "his": ["AAA"], "his_days": 20}
+LAB.dcx_5m = lambda b, d: VI.fetch(b + "USDT", dt.date(2026, 11, 1), dt.date(2026, 11, 20))[0]
+VI.list_symbols = lambda: ["AAAUSDT", "BBBUSDT", "CCCUSDT"]
+json.dump(job, open("job9.json", "w"))
+LAB.main("job9.json")
+mu = open("lab_results/t_multi.md").read()
+assert "FAILED" not in mu and "STEP 1" in mu and "STEP 2" in mu, mu[:3000]
+print(mu[:1500])
+tr = MU.triggers(MU.agg15(VI.fetch("AAAUSDT", dt.date(2026, 11, 1), dt.date(2026, 11, 20))[0]))
+print("triggers:", {k: sum(v) for k, v in tr.items()})
+print("OK   multi mode")
 print("ALL LAB TESTS PASSED (fake data only)")

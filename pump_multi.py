@@ -1,0 +1,379 @@
+"""MULTI test: many chart types (candles, Heikin Ashi, Renko, Line Break, Kagi), indicators (SMA cross, RSI, MACD, Bollinger, Supertrend, Donchian) and order-flow (taker-buy share,
+trade-count spike, open-interest jump), all on 15-minute candles, each combined with a volume spike gate and a 'not late' gate. Entry = close of the signal candle.
+STOP LOSS = the lowest low of the last L 15-min candles (a real swing low, so it stays SMALL; if it is more than 8% away there is NO signal). After entry the stop is trailed under the
+lowest low of the last M candles (the market keeps going up in a good pump, so a swing-low trail is not hit). Max hold 3 days. Costs: fee 0.1% + slippage 0.1% each side + funding 0.03%/8h.
+Protocol: settings are ranked on group A ONLY, the best are tested unchanged on group B and on the user's coins; C and D are never touched. Past data only at every signal."""
+import statistics as st, time
+import pump_swing as SW, pump_wf as W
+
+MAXRISK, HOLD, FUND = 0.08, 288, 0.0003
+NMIN_A, NMIN_FAM = 20, 15
+COMBOS = [(4, 8), (4, 16), (8, 8), (8, 16)]  # (L candles for the first stop, M candles for the trailing stop)
+VOLS, LATES = (3, 5, 10), (20, 50)
+FAMILY = {}
+
+
+def agg15(c5):
+    out, cur, n = [], None, 0
+    for x in c5:
+        b = x["t"] // 900000
+        if cur is None or cur["_b"] != b:
+            if cur and n == 3:
+                out.append(cur)
+            cur, n = {"_b": b, "t": b * 900000, "o": x["o"], "h": x["h"], "l": x["l"], "c": x["c"], "v": x["v"], "q": x["q"], "tb": x.get("tb"), "n": x.get("n"), "oi": x.get("oi")}, 0
+        else:
+            cur["h"], cur["l"], cur["c"] = max(cur["h"], x["h"]), min(cur["l"], x["l"]), x["c"]
+            cur["v"] += x["v"]
+            cur["q"] += x["q"]
+            if x.get("tb") is not None:
+                cur["tb"] = (cur["tb"] or 0) + x["tb"]
+            if x.get("n") is not None:
+                cur["n"] = (cur["n"] or 0) + x["n"]
+            if x.get("oi") is not None:
+                cur["oi"] = x["oi"]
+        n += 1
+    if cur and n == 3:
+        out.append(cur)
+    return out
+
+
+def sma(v, p):
+    out, s = [None] * len(v), 0.0
+    for i, x in enumerate(v):
+        s += x
+        if i >= p:
+            s -= v[i - p]
+        if i >= p - 1:
+            out[i] = s / p
+    return out
+
+
+def ema(v, p, start=0):
+    out, k, e = [None] * len(v), 2 / (p + 1), None
+    for i in range(start, len(v)):
+        e = v[i] if e is None else e + k * (v[i] - e)
+        out[i] = e
+    return out
+
+
+def renko(cl, pct):
+    n, top, bot, d, streak, out = len(cl), cl[0], cl[0], 0, 0, []
+    for x in cl:
+        while x >= top * (1 + pct):
+            bot, top = top, top * (1 + pct)
+            streak = streak + 1 if d == 1 else 1
+            d = 1
+        while x <= bot * (1 - pct):
+            top, bot = bot, bot * (1 - pct)
+            streak = streak - 1 if d == -1 else -1
+            d = -1
+        out.append(streak)
+    return out
+
+
+def linebreak(cl):
+    lines, cnt, out = [], 0, []
+    for x in cl:
+        if not lines:
+            lines.append((x, x))
+            out.append(0)
+            continue
+        o, c_ = lines[-1]
+        up = c_ >= o
+        if up and x > c_:
+            lines.append((c_, x)); cnt = cnt + 1 if cnt > 0 else 1
+        elif (not up) and x < c_:
+            lines.append((c_, x)); cnt = cnt - 1 if cnt < 0 else -1
+        else:
+            lo3 = min(min(a, b) for a, b in lines[-3:])
+            hi3 = max(max(a, b) for a, b in lines[-3:])
+            if up and x < lo3:
+                lines.append((o, x)); cnt = -1
+            elif (not up) and x > hi3:
+                lines.append((o, x)); cnt = 1
+        out.append(cnt)
+    return out
+
+
+def kagi(cl, rev):
+    d, end, prior_peak, yang, out = 1, cl[0], None, [], []
+    for x in cl:
+        if d == 1:
+            if x > end:
+                end = x
+            elif x <= end * (1 - rev):
+                prior_peak, d, end = end, -1, x
+        else:
+            if x < end:
+                end = x
+            elif x >= end * (1 + rev):
+                d, end = 1, x
+        out.append(d == 1 and prior_peak is not None and end > prior_peak)
+    return out
+
+
+def triggers(c):
+    """-> {name: [bool per candle]}. Every value at candle i uses candles up to i only."""
+    n = len(c)
+    cl, hi, lo, op = ([x[k] for x in c] for k in ("c", "h", "l", "o"))
+    T, F = {}, FAMILY
+    def put(name, fam, arr):
+        T[name] = arr
+        F[name] = fam
+    for p in (9, 20):
+        s = sma(cl, p)
+        put(f"sma{p}_cross", "sma_cross", [i > p and cl[i] > s[i] and cl[i - 1] <= s[i - 1] for i in range(n)])
+    rsi, ag, al = [None] * n, 0.0, 0.0
+    for i in range(1, n):
+        d = cl[i] - cl[i - 1]
+        g, l_ = max(d, 0), max(-d, 0)
+        if i <= 14:
+            ag, al = ag + g / 14, al + l_ / 14
+        else:
+            ag, al = (ag * 13 + g) / 14, (al * 13 + l_) / 14
+        if i >= 14:
+            rsi[i] = 100 - 100 / (1 + ag / al) if al > 0 else 100
+    for t in (60, 70):
+        put(f"rsi_cross{t}", "rsi", [i > 15 and rsi[i] >= t > rsi[i - 1] for i in range(n)])
+    e12, e26 = ema(cl, 12), ema(cl, 26)
+    macd = [e12[i] - e26[i] if i >= 26 else 0.0 for i in range(n)]
+    sig = ema(macd, 9, 26)
+    put("macd_hist_up", "macd", [i > 36 and macd[i] - sig[i] > 0 >= macd[i - 1] - sig[i - 1] for i in range(n)])
+    s20 = sma(cl, 20)
+    bb = [False] * n
+    for i in range(21, n):
+        m = s20[i]
+        sd = (sum((x - m) ** 2 for x in cl[i - 19:i + 1]) / 20) ** 0.5
+        m0 = s20[i - 1]
+        sd0 = (sum((x - m0) ** 2 for x in cl[i - 20:i]) / 20) ** 0.5
+        bb[i] = cl[i] > m + 2 * sd and sd > sd0 and cl[i - 1] <= m0 + 2 * sd0
+    put("bollinger_break", "bollinger", bb)
+    atr, fu, fl, tr_, st_ = [None] * n, [0.0] * n, [0.0] * n, -1, [False] * n
+    a = 0.0
+    for i in range(1, n):
+        trg = max(hi[i] - lo[i], abs(hi[i] - cl[i - 1]), abs(lo[i] - cl[i - 1]))
+        a = a + trg / 10 if i <= 10 else (a * 9 + trg) / 10
+        if i < 10:
+            continue
+        mid = (hi[i] + lo[i]) / 2
+        bu, bl = mid + 3 * a, mid - 3 * a
+        fu[i] = bu if (bu < fu[i - 1] or cl[i - 1] > fu[i - 1] or fu[i - 1] == 0) else fu[i - 1]
+        fl[i] = bl if (bl > fl[i - 1] or cl[i - 1] < fl[i - 1] or fl[i - 1] == 0) else fl[i - 1]
+        new = tr_
+        if tr_ == -1 and cl[i] > fu[i]:
+            new = 1
+        elif tr_ == 1 and cl[i] < fl[i]:
+            new = -1
+        st_[i] = new == 1 and tr_ == -1
+        tr_ = new
+    put("supertrend_flip", "supertrend", st_)
+    for k in (16, 48):
+        put(f"donchian{k}", "donchian", [i > k and cl[i] > max(hi[i - k:i]) for i in range(n)])
+    hac, hao, strong = [], [], [False] * n
+    for i in range(n):
+        ac = (op[i] + hi[i] + lo[i] + cl[i]) / 4
+        ao = (op[i] + cl[0] * 0 + cl[i]) / 2 if i == 0 else (hao[-1] + hac[-1]) / 2
+        hac.append(ac); hao.append(ao)
+        strong[i] = ac > ao and lo[i] >= ao * (1 - 1e-9)
+    put("heikin3", "heikin_ashi", [i > 3 and strong[i] and strong[i - 1] and strong[i - 2] and not strong[i - 3] for i in range(n)])
+    for pct in (0.01, 0.02):
+        s = renko(cl, pct)
+        for k in (2, 3):
+            put(f"renko{int(pct * 100)}pct_{k}up", "renko", [i > 0 and s[i] >= k > s[i - 1] for i in range(n)])
+    lb = linebreak(cl)
+    put("linebreak_reversal_up", "line_break", [i > 0 and lb[i] == 1 and lb[i - 1] <= -1 for i in range(n)])
+    put("linebreak_3up", "line_break", [i > 0 and lb[i] >= 3 > lb[i - 1] for i in range(n)])
+    for r in (0.02, 0.04):
+        y = kagi(cl, r)
+        put(f"kagi{int(r * 100)}pct_yang", "kagi", [i > 0 and y[i] and not y[i - 1] for i in range(n)])
+    has_tb = all(x["tb"] is not None and x["v"] > 0 for x in c[-50:])
+    has_n = all(x["n"] for x in c[-50:])
+    has_oi = all(x["oi"] for x in c[-50:])
+    tbr = [None] * n
+    if has_tb:
+        for i in range(3, n):
+            v = sum(x["v"] for x in c[i - 3:i + 1])
+            tbr[i] = sum(x["tb"] for x in c[i - 3:i + 1]) / v if v > 0 else None
+    for t in (0.6, 0.7):
+        put(f"flow_takerbuy{int(t * 100)}", "order_flow", [has_tb and i > 4 and tbr[i] is not None and tbr[i - 1] is not None and tbr[i] >= t > tbr[i - 1] for i in range(n)])
+    nn = [x["n"] or 0 for x in c]
+    sn = sma(nn, 96)
+    put("flow_trades_spike4x", "order_flow", [has_n and i > 97 and sn[i - 1] and nn[i] >= 4 * sn[i - 1] and nn[i - 1] < 4 * sn[i - 1] for i in range(n)])
+    put("flow_oi_jump3pct", "order_flow", [has_oi and i > 5 and c[i - 4]["oi"] > 0 and c[i]["oi"] / c[i - 4]["oi"] >= 1.03 > c[i - 1]["oi"] / c[i - 5]["oi"] for i in range(n)])
+    return T
+
+
+def rollmin(lo, p):
+    out = [None] * len(lo)
+    for i in range(p - 1, len(lo)):
+        out[i] = min(lo[i - p + 1:i + 1])
+    return out
+
+
+def trade(c, i, L, M, rm):
+    n = len(c)
+    entry = c[i]["c"] * 1.001
+    sl = rm[L][i] * 0.999
+    d = (entry - sl) / entry
+    if d > MAXRISK:
+        return None
+    if d < 0.005:
+        sl, d = entry * 0.995, 0.005
+    stop, out, k, peak = sl, None, i, entry
+    for k in range(i + 1, min(i + 1 + HOLD, n)):
+        x = c[k]
+        if x["l"] <= stop:
+            out = min(stop, x["o"])
+            break
+        peak = max(peak, x["h"])
+        stop = max(stop, rm[M][k] * 0.999)
+    if out is None:
+        out = c[k]["c"]
+    ret = (out * 0.999 / entry - 1 - 0.002 - FUND * (k - i) / 32) * 100
+    return (ret, ret / (d * 100), c[k]["t"], d, (peak / entry - 1) * 100)
+
+
+def build(sym, c):
+    n, ev = len(c), []
+    if n < 400:
+        return ev
+    T = triggers(c)
+    names = list(T)
+    lo = [x["l"] for x in c]
+    rm = {p: rollmin(lo, p) for p in (4, 8, 16)}
+    pq = [0.0]
+    for x in c:
+        pq.append(pq[-1] + x["q"])
+    for i in range(100, n - 2):
+        x = c[i]
+        if x["c"] <= x["o"]:
+            continue
+        avg = (pq[i] - pq[i - 96]) / 96
+        if avg <= 0 or x["q"] / avg < 3 or avg < 5000:
+            continue
+        tg = [k for k in names if T[k][i]]
+        if not tg:
+            continue
+        late = (x["c"] / min(lo[i - 96:i + 1]) - 1) * 100
+        if late > 50:
+            continue
+        ev.append({"sym": sym, "i": i, "t": x["t"], "volx": x["q"] / avg, "late": late, "trig": tg, "res": {cb: trade(c, i, cb[0], cb[1], rm) for cb in COMBOS}})
+    return ev
+
+
+def pick(events, s):
+    tn, vol, late, cb = s
+    out, last = [], {}
+    for e in events:
+        if tn not in e["trig"] or e["volx"] < vol or e["late"] > late or e["res"][cb] is None or e["i"] - last.get(e["sym"], -10 ** 9) <= 96:
+            continue
+        last[e["sym"]] = e["i"]
+        out.append(e)
+    return out
+
+
+def stat(pk, cb):
+    r = [e["res"][cb][1] for e in pk]
+    if not r:
+        return None
+    w, l = [x for x in r if x > 0], [-x for x in r if x <= 0]
+    ls = m = 0
+    for x in r:
+        ls = ls + 1 if x <= 0 else 0
+        m = max(m, ls)
+    return {"n": len(r), "win": 100 * len(w) / len(r), "R": st.mean(r), "ret": st.mean(e["res"][cb][0] for e in pk), "PF": sum(w) / sum(l) if l else 99.0,
+            "RR": st.mean(w) / st.mean(l) if w and l else 0.0, "streak": m, "score": st.mean(r) - 0.5 * st.pstdev(r) / len(r) ** 0.5}
+
+
+def fs(s):
+    return "n=0" if not s else f"n={s['n']:3} win={s['win']:3.0f}% avgR={s['R']:+5.2f} avg%={s['ret']:+6.2f} PF={s['PF']:4.2f} RR={s['RR']:3.1f} streak={s['streak']}"
+
+
+def ist(ms):
+    return time.strftime("%d-%b %H:%M", time.gmtime((ms + 19800000) / 1000))
+
+
+def run(his, uni, folds, notes):
+    L = ["MULTI test (15-minute candles). Times below are IST. his coins: " + ", ".join(f"{k}:{len(v)}" for k, v in his.items()),
+         f"A: {sum(1 for s in uni if folds[s] == 'A')} coins (search), B: {sum(1 for s in uni if folds[s] == 'B')} coins (unseen test). C, D untouched."] + notes
+    evH = {s: build(s, c) for s, c in his.items()}
+    evG = {f: [e for s, c in uni.items() if folds[s] == f for e in build(s, c)] for f in "AB"}
+    allH = [e for v in evH.values() for e in v]
+    names = sorted({t for e in evG["A"] + evG["B"] + allH for t in e["trig"]})
+    sets = [(tn, v, la, cb) for tn in names for v in VOLS for la in LATES for cb in COMBOS]
+    L += ["", f"{len(sets)} settings tried (trigger x volume gate x late gate x stop/trail). Because so many are tried on A, the best ones on A are partly luck: only B tells the truth.",
+          "R = profit in units of the initial stop distance (+2R = won twice what was risked). RR = average win R / average loss R."]
+    resA = {s: stat(pick(evG["A"], s), s[3]) for s in sets}
+    good = [s for s in sets if resA[s] and resA[s]["n"] >= NMIN_A]
+    ranked = sorted(good, key=lambda s: -resA[s]["score"])
+    chosen, per = [], {}
+    for s in ranked:
+        if per.get(s[0], 0) < 2:
+            chosen.append(s)
+            per[s[0]] = per.get(s[0], 0) + 1
+        if len(chosen) == 10:
+            break
+    L += ["", f"STEP 1: {len(good)} settings had >=20 signals on A. Best 10 on A (max 2 per trigger), then the SAME settings on B and on your coins:",
+          "label = trigger | volume gate x | late gate % | stop-candles L / trail-candles M"]
+    rows = []
+    for s in chosen:
+        sB, sH = stat(pick(evG["B"], s), s[3]), stat(pick(allH, s), s[3])
+        rows.append((min(resA[s]["score"], sB["score"] if sB else -9), s, sB, sH))
+        L += [f"  {s[0]} | vol>={s[1]}x | late<={s[2]}% | L{s[3][0]}/M{s[3][1]}", f"      A: {fs(resA[s])}", f"      B: {fs(sB)}", f"      YOUR COINS: {fs(sH)}"]
+    L += ["", "STEP 2: which CHART TYPE / INDICATOR family is best? (all its settings; median of avgR; only settings with >=15 signals in that group)"]
+    fam = {}
+    for s in sets:
+        a, b = resA[s], stat(pick(evG["B"], s), s[3])
+        f = FAMILY[s[0]]
+        if a and a["n"] >= NMIN_FAM:
+            fam.setdefault(f, {"A": [], "B": [], "nB": 0})["A"].append(a["R"])
+        if b and b["n"] >= NMIN_FAM:
+            fam.setdefault(f, {"A": [], "B": [], "nB": 0})["B"].append(b["R"])
+    L.append("family          | settings with enough signals A / B | median avgR on A | median avgR on B | best on B")
+    for f, d in sorted(fam.items(), key=lambda kv: -(st.median(kv[1]["B"]) if kv[1]["B"] else -9)):
+        L.append(f"{f:15} | {len(d['A']):>8} / {len(d['B']):<8} | {st.median(d['A']) if d['A'] else 0:+14.2f} | {st.median(d['B']) if d['B'] else 0:+14.2f} | {max(d['B']) if d['B'] else 0:+6.2f}")
+    if not rows:
+        return "\n".join(L + ["Nothing had enough signals."])
+    rows.sort(key=lambda r: -r[0])
+    best = rows[0][1]
+    cb = best[3]
+    L += ["", f"STEP 3: the most consistent setting (best of the worse of A and B): {best[0]} vol>={best[1]}x late<={best[2]}% L{cb[0]}/M{cb[1]}"]
+    mv = {s: SW.moves(c, 50, 672) for s, c in his.items()}
+    pk = {s: pick(evH[s], best) for s in his}
+    tot = got = 0
+    for s, ms in mv.items():
+        for m in ms:
+            tot += 1
+            got += any(m["start"] - 8 <= e["i"] <= m["peak"] for e in pk[s])
+    L.append(f"  your coins: big moves (+50% within 7 days) found {tot}, with a signal before/during the move: {got}")
+    cands = []
+    for grp, evs, cs in (("yours", [e for s in his for e in pk[s]], his), ("B", pick(evG["B"], best), uni), ("A", pick(evG["A"], best), uni)):
+        for e in evs:
+            c = cs[e["sym"]]
+            r = e["res"][cb]
+            fut = (max(x["h"] for x in c[e["i"] + 1:e["i"] + 193]) / c[e["i"]]["c"] - 1) * 100
+            cands.append((e["t"], grp, e["sym"], c[e["i"]]["c"], r, fut))
+    cands.sort(reverse=True)
+    pumped = [x for x in cands if x[5] >= 30]
+    L += ["", f"STEP 4: ALL signals of this setting: {len(cands)}; followed by +30% within 48h: {len(pumped)}; by +15%: {sum(1 for x in cands if x[5] >= 15)}; by less than +5%: {sum(1 for x in cands if x[5] < 5)}.",
+          "The 20 most recent signals that were followed by a real pump (check each on your chart at that IST time). group yours = your coins, A/B = other coins. SL = first stop price; 'top' = highest price within 48h after the signal.",
+          "coin      group  signal time IST   entry price      SL price (dist)      top within 48h  trade result (exit time IST)"]
+    for t, grp, sym, px, r, fut in pumped[:20]:
+        L.append(f"{sym[:-4] if sym.endswith('USDT') else sym:9} {grp:6} {ist(t)}    {px:<14.6g} {px * (1 - r[3]):<12.6g}(-{r[3] * 100:.1f}%)  +{fut:5.0f}%          {r[0]:+6.1f}% = {r[1]:+.1f}R ({ist(r[2])})")
+    L += ["", "and the 12 most recent signals that did NOT pump (false), so you see what else the alert would have sent:"]
+    for t, grp, sym, px, r, fut in [x for x in cands if x[5] < 15][:12]:
+        L.append(f"{sym[:-4] if sym.endswith('USDT') else sym:9} {grp:6} {ist(t)}    {px:<14.6g} top only +{fut:.0f}%   trade {r[0]:+.1f}% = {r[1]:+.1f}R")
+    both = pick(evG["B"], best)
+    by = {}
+    for e in both:
+        by.setdefault(e["t"], []).append(e)
+    free, tr = 0, []
+    for t in sorted(by):
+        if t < free:
+            continue
+        e = max(by[t], key=lambda x: x["volx"])
+        r = e["res"][cb]
+        tr.append((r[0], r[3], t))
+        free = r[2]
+    L += ["", f"STEP 5: Rs400 on group B, this setting ({len(tr)} trades in 60 days, one at a time). position = min(lev x capital, risk x capital / stop distance); the stop distance is per trade (small), so leverage matters here."] + W.cap_table(tr)
+    return "\n".join(L)

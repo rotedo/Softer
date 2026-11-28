@@ -325,8 +325,9 @@ def dcx_5m(base, days):
     return [rows[t] for t in sorted(rows)]
 
 
-def swing(job):
-    import pump_swing as SW, pump_wf as W
+def swing(job, multi=False):
+    import pump_swing as SW, pump_wf as W, pump_multi as MU
+    AG = MU.agg15 if multi else SW.agg
     end = dt.date.fromisoformat(job["end"]) if job.get("end") else dt.datetime.now(dt.timezone.utc).date() - dt.timedelta(days=2)
     start = end - dt.timedelta(days=int(job.get("days", 60)) - 1)
     his_syms = {b + "USDT" for b in job["his"]}
@@ -344,17 +345,17 @@ def swing(job):
         if len(rows) < 2000:
             rows, _ = VI.fetch(b + "USDT", dt.date.today() - dt.timedelta(days=int(job.get("his_days", 45))), end)
             src = "Binance Vision (CoinDCX gave too little)"
-        c1 = SW.agg(rows)
-        notes.append(f"{b}: {len(rows)} five-min candles from {src}, {len(c1)} hours" + (f", last {SW.day(c1[-1]['t'])}" if c1 else ""))
-        if len(c1) > 400:
+        c1 = AG(rows)
+        notes.append(f"{b}: {len(rows)} five-min candles from {src}, {len(c1)} candles" + (f", last {SW.day(c1[-1]['t'])} UTC" if c1 else ""))
+        if len(c1) > (400 if not multi else 1200):
             his[b] = c1
     uni = {}
     with ThreadPoolExecutor(max_workers=6) as ex:
         for s, rows in ex.map(lambda s: (s, VI.fetch(s, start, end)[0]), [s for s in keep if folds[s] in "AB"]):
             if len(rows) > 400:
-                uni[s] = SW.agg(rows)
+                uni[s] = AG(rows)
     notes.append(f"universe coins with data: {len(uni)} (download {time.time() - T0:.0f}s)")
-    return SW.run(his, uni, folds, notes)
+    return (MU if multi else SW).run(his, uni, folds, notes)
 
 
 def diag(job, D):
@@ -463,6 +464,11 @@ def main(path):
         if job.get("mode") == "diag":
             import pump_diag as D
             text = f"# {name}  (diag)\n```\n{diag(job, D)}\n```\n(took {time.time() - t0:.0f}s; real Binance Vision data)"
+            open(os.path.join(OUT, name + ".md"), "w").write(text)
+            print(text[:3000])
+            return
+        if job.get("mode") == "multi":
+            text = f"# {name}  (multi)\n```\n{swing(job, multi=True)}\n```\n(took {time.time() - t0:.0f}s; real data: CoinDCX candles for your coins, Binance Vision for the rest)"
             open(os.path.join(OUT, name + ".md"), "w").write(text)
             print(text[:3000])
             return
