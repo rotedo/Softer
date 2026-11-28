@@ -199,7 +199,8 @@ def triggers(c):
     nn = [x["n"] or 0 for x in c]
     sn = sma(nn, 96)
     put("flow_trades_spike4x", "order_flow", [has_n and i > 97 and sn[i - 1] and nn[i] >= 4 * sn[i - 1] and nn[i - 1] < 4 * sn[i - 1] for i in range(n)])
-    put("flow_oi_jump3pct", "order_flow", [has_oi and i > 5 and c[i - 4]["oi"] > 0 and c[i]["oi"] / c[i - 4]["oi"] >= 1.03 > c[i - 1]["oi"] / c[i - 5]["oi"] for i in range(n)])
+    oi_ch = lambda i: (c[i]["oi"] / c[i - 4]["oi"]) if (c[i]["oi"] and c[i - 4]["oi"] and c[i - 4]["oi"] > 0) else 0.0
+    put("flow_oi_jump3pct", "order_flow", [has_oi and i > 5 and oi_ch(i) >= 1.03 > oi_ch(i - 1) for i in range(n)])
     return T
 
 
@@ -234,6 +235,14 @@ def trade(c, i, L, M, rm):
 
 
 def build(sym, c):
+    try:
+        return _build(sym, c)
+    except Exception as e:  # one odd coin must not stop the whole run
+        print("skipped", sym, type(e).__name__, e)
+        return []
+
+
+def _build(sym, c):
     n, ev = len(c), []
     if n < 400:
         return ev
