@@ -1,1 +1,1 @@
-{"name": "wf1", "mode": "wf", "stage": "discover", "days": 60, "end": "2026-11-26", "dcx": true, "nmin": 25, "settings": {"PUMP": {"pct": 30, "window": 288, "merge_candles": 288}}}
+{"name": "swing1", "mode": "swing", "days": 60, "end": "2026-11-26", "his_days": 45, "his": ["VELVET", "ONE", "FET", "BIGTIME", "CFG", "INIT", "HAEDAL", "BLUR", "BULLA", "EVAA", "MMT", "PORTAL", "LISTA", "ICNT"]}

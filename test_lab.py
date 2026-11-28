@@ -123,4 +123,17 @@ LAB.main("job7.json")
 w2 = open("lab_results/t_wf2.md").read()
 assert "FAILED" not in w2 and "FROZEN RULE" in w2 and "Rs400" in w2, w2[:3000]
 print("OK   walk-forward mode")
+cfg.reset()
+import pump_swing as SW
+orig = LAB.dcx_5m
+LAB.dcx_5m = lambda b, d: VI.fetch(b + "USDT", dt.date(2026, 11, 2), dt.date(2026, 11, 17))[0]
+LAB.dcx_bases = lambda: None
+VI.list_symbols = lambda: ["AAAUSDT", "BBBUSDT", "CCCUSDT"]
+job = {"name": "t_swing", "mode": "swing", "end": "2026-11-17", "days": 15, "his": ["AAA"], "his_days": 14}
+json.dump(job, open("job8.json", "w"))
+LAB.main("job8.json")
+sw = open("lab_results/t_swing.md").read()
+assert "FAILED" not in sw and "STEP 1" in sw and "STEP 2" in sw, sw[:3000]
+print(sw[:1500])
+print("OK   swing mode")
 print("ALL LAB TESTS PASSED (fake data only)")

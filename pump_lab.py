@@ -308,6 +308,55 @@ def universe(job):
 T0 = time.time()
 
 
+def dcx_5m(base, days):
+    """CoinDCX public 5m futures candles for the last `days` days (chart candles must come from CoinDCX). -> rows or []"""
+    now, rows = int(time.time()), {}
+    for d in range(days, -1, -1):
+        t1, t0_ = now - d * 86400, now - (d + 1) * 86400
+        try:
+            j = json.loads(VI.GET(f"https://public.coindcx.com/market_data/candlesticks?pair=B-{base}_USDT&from={t0_}&to={t1}&resolution=5&pcode=f"))
+            for k in (j["data"] if isinstance(j, dict) else j):
+                t = int(k["time"])
+                t = t if t > 1e11 else t * 1000
+                o, h, l, c, v = (float(k[x]) for x in ("open", "high", "low", "close", "volume"))
+                rows[t] = {"t": t, "o": o, "h": h, "l": l, "c": c, "v": v, "q": v * c}
+        except Exception:
+            pass
+    return [rows[t] for t in sorted(rows)]
+
+
+def swing(job):
+    import pump_swing as SW, pump_wf as W
+    end = dt.date.fromisoformat(job["end"]) if job.get("end") else dt.datetime.now(dt.timezone.utc).date() - dt.timedelta(days=2)
+    start = end - dt.timedelta(days=int(job.get("days", 60)) - 1)
+    his_syms = {b + "USDT" for b in job["his"]}
+    keep = [s for s in VI.list_symbols() if s[:-4] not in MAJORS and s not in his_syms]
+    bases = dcx_bases()
+    if bases:
+        plain = lambda b: b[7:] if b.startswith("1000000") else b[4:] if b.startswith("1000") else b
+        keep = [s for s in keep if s[:-4] in bases or plain(s[:-4]) in bases]
+    folds = W.fold_map(keep)
+    notes = [f"universe coins (CoinDCX-listed, without your coins): {len(keep)}; folds A/B/C/D by fixed order; only A and B loaded"]
+    his = {}
+    for b in job["his"]:
+        rows = dcx_5m(b, int(job.get("his_days", 45)))
+        src = "CoinDCX"
+        if len(rows) < 2000:
+            rows, _ = VI.fetch(b + "USDT", dt.date.today() - dt.timedelta(days=int(job.get("his_days", 45))), end)
+            src = "Binance Vision (CoinDCX gave too little)"
+        c1 = SW.agg(rows)
+        notes.append(f"{b}: {len(rows)} five-min candles from {src}, {len(c1)} hours" + (f", last {SW.day(c1[-1]['t'])}" if c1 else ""))
+        if len(c1) > 400:
+            his[b] = c1
+    uni = {}
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        for s, rows in ex.map(lambda s: (s, VI.fetch(s, start, end)[0]), [s for s in keep if folds[s] in "AB"]):
+            if len(rows) > 400:
+                uni[s] = SW.agg(rows)
+    notes.append(f"universe coins with data: {len(uni)} (download {time.time() - T0:.0f}s)")
+    return SW.run(his, uni, folds, notes)
+
+
 def diag(job, D):
     end = dt.date.fromisoformat(job["end"]) if job.get("end") else dt.datetime.now(dt.timezone.utc).date() - dt.timedelta(days=2)
     start = end - dt.timedelta(days=int(job.get("days", 30)) - 1)
@@ -414,6 +463,11 @@ def main(path):
         if job.get("mode") == "diag":
             import pump_diag as D
             text = f"# {name}  (diag)\n```\n{diag(job, D)}\n```\n(took {time.time() - t0:.0f}s; real Binance Vision data)"
+            open(os.path.join(OUT, name + ".md"), "w").write(text)
+            print(text[:3000])
+            return
+        if job.get("mode") == "swing":
+            text = f"# {name}  (swing)\n```\n{swing(job)}\n```\n(took {time.time() - t0:.0f}s; real data: CoinDCX candles for your coins, Binance Vision for the rest)"
             open(os.path.join(OUT, name + ".md"), "w").write(text)
             print(text[:3000])
             return
