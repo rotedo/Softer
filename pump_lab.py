@@ -417,6 +417,12 @@ def main(path):
             open(os.path.join(OUT, name + ".md"), "w").write(text)
             print(text[:3000])
             return
+        if job.get("mode") == "wf":
+            import pump_wf as W
+            text = f"# {name}  (wf)\n```\n{diag(job, W)}\n```\n(took {time.time() - t0:.0f}s; real Binance Vision data)"
+            open(os.path.join(OUT, name + ".md"), "w").write(text)
+            print(text[:3000])
+            return
         if job.get("mode") == "universe":
             text = f"# {name}  (universe)\n```\n{universe(job)}\n```\n(took {time.time() - t0:.0f}s; real Binance Vision data)"
             open(os.path.join(OUT, name + ".md"), "w").write(text)

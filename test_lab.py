@@ -110,4 +110,17 @@ g = open("lab_results/t_diag.md").read()
 assert "FAILED" not in g and "WHY STOPS HIT" in g and "EXIT RULES" in g and "bootstrap" in g, g[:3000]
 print(g[:2500])
 print("OK   diag mode")
+cfg.reset()
+job = {"name": "t_wf", "mode": "wf", "end": "2026-11-17", "days": 12, "syms": ["AAAUSDT", "BBBUSDT"], "fold_of": {"AAAUSDT": "A", "BBBUSDT": "B"}, "nmin": 1, "neighbor_need": 0}
+json.dump(job, open("job6.json", "w"))
+LAB.main("job6.json")
+w = open("lab_results/t_wf.md").read()
+assert "FAILED" not in w and "STEP 1" in w and "STEP 2" in w, w[:3000]
+print(w[:1800])
+job.update(stage="final", rule={"V": 5, "T": 0, "R": 0, "RUN": 30, "OI": "any", "BRK": 0, "EXIT": "stop5 none"}, name="t_wf2", fold_of={"AAAUSDT": "C", "BBBUSDT": "D"})
+json.dump(job, open("job7.json", "w"))
+LAB.main("job7.json")
+w2 = open("lab_results/t_wf2.md").read()
+assert "FAILED" not in w2 and "FROZEN RULE" in w2 and "Rs400" in w2, w2[:3000]
+print("OK   walk-forward mode")
 print("ALL LAB TESTS PASSED (fake data only)")
