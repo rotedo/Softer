@@ -308,6 +308,24 @@ def universe(job):
 T0 = time.time()
 
 
+def diag(job, D):
+    end = dt.date.fromisoformat(job["end"]) if job.get("end") else dt.datetime.now(dt.timezone.utc).date() - dt.timedelta(days=2)
+    start = end - dt.timedelta(days=int(job.get("days", 30)) - 1)
+    keep = [s for s in (job.get("syms") or VI.list_symbols()) if s[:-4] not in MAJORS]
+    bases = dcx_bases() if job.get("dcx") else None
+    lines = [f"diag: days {start} to {end}"]
+    if bases:
+        plain = lambda b: b[7:] if b.startswith("1000000") else b[4:] if b.startswith("1000") else b
+        keep = [s for s in keep if s[:-4] in bases or plain(s[:-4]) in bases]
+    coins = {}
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        for s, rows in ex.map(lambda s: (s, VI.fetch(s, start, end)[0]), keep):
+            if len(rows) > 400:
+                coins[s] = rows
+    lines.append(f"coins with data: {len(coins)} (download {time.time() - T0:.0f}s)")
+    return "\n".join(lines) + "\n\n" + D.run(coins, job)
+
+
 def dcxcheck(job):
     """does CoinDCX give OLD 5m futures candles? ask for ranges far back and report what comes back"""
     out = ["CoinDCX futures 5m candles: how far back does the public API go?"]
@@ -390,6 +408,12 @@ def main(path):
             return
         if job.get("mode") == "dcxcheck":
             text = f"# {name}\n```\n{dcxcheck(job)}\n```"
+            open(os.path.join(OUT, name + ".md"), "w").write(text)
+            print(text[:3000])
+            return
+        if job.get("mode") == "diag":
+            import pump_diag as D
+            text = f"# {name}  (diag)\n```\n{diag(job, D)}\n```\n(took {time.time() - t0:.0f}s; real Binance Vision data)"
             open(os.path.join(OUT, name + ".md"), "w").write(text)
             print(text[:3000])
             return

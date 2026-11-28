@@ -1,4 +1,4 @@
-# HANDOFF v2 — FlowMap/Softer pump system (new chat: read this first, then continue)
+# HANDOFF v2.1 — FlowMap/Softer pump system (new chat: read this first, then continue)
 (Replaces the older HANDOFF_pump_system.md. Written 2026-11-28 ~17:15 IST.)
 
 ## User (Ayush)
@@ -50,3 +50,11 @@ Selector (pump_select.py, same code in lab and live): per 5-min candle, if >= ma
 5. User turns Live ON in Live tab; watch first 3-4 alerts in Journal (no real trades); fix from why-wrong notes. Live never tested on real CoinDCX/Telegram: expect first-run bugs.
 6. Re-run frozen final test when Vision has newer days (user phrase: "फाइनल दोबारा चलाओ").
 7. Commit trailers: Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com> and Claude-Session: https://claude.ai/code/session_01UrZMZCLF6sLjMShdYED5uw
+
+## UPDATE (2026-11-28 evening) — read this part first
+- Plan the user gave: do 1-2 more backtests in this chat, then move to a NEW chat. So: keep every message SHORT, read only the files you need (never cat history2.md = 187 KB; use grep/head), do not re-clone twice, one lab job per run, then say "नई चैट में जाओ" after the handoff is updated.
+- LOW-LIMIT RULES for the next chat: (1) read this file only, not HANDOFF_pump_system.md (old); (2) add_repo + ONE shallow clone; (3) read lab_results files with `head -80`/grep, never whole; (4) write all code in one go, test once (test_pump.py, test_lab.py), push once; (5) answer in 5-8 short Hindi lines; (6) no screenshots/big pastes.
+- User asked (this turn): find WHY accuracy is low and why >half of trades hit SL; with Rs400 find the best leverage / risk / streak scenario if any is profitable; remove unnecessary things (fewer setups but best); one more thing he wanted to tell (he did not finish the sentence: ask him in the new chat).
+- Findings from reading sim1.md (real data): selector picks FIRST firing coin after the daily window opens, not the best of the day (sample alerts cluster at ~06/09/12 UTC every day) -> cap=3/day is spent on mediocre signals. Many alerts have worst drawdown -4..-14% right after (late entry at the spike candle). 5x leverage is irrelevant: with risk 5% and stop 5% the position is only 1x capital.
+- NEW: pump_diag.py + lab mode "diag" (job: {"mode":"diag","days":30,"end":"2026-11-26","dcx":true,"test_days":10,"candidates":[...]}). It takes EVERY alert (selector off) and reports: (1) how deep/fast price dips after alerts and why stops hit (never worked / faded / gave back), (2) 6 exit rules (fixed stop/tp, trailing) x 2 entries (close vs 2% pullback limit) with first-20-days vs last-10-days split, (3) feature buckets (strength, volx, run36, ret12, ret48, below24hHigh, usd24h, wick, hour) both parts, (4) one-filter rules that hold in BOTH parts, (5) Rs400 bootstrap (risk 2/5/10/25% x lev 1/2/5: median end, chance <Rs200, worst lose streak). Tested on FAKE data only (test_lab.py passes). lab/job.json = diag1 (2 candidates), result will be lab_results/diag1.md.
+- NEXT after diag1: only keep a filter/exit that is positive in BOTH parts; set it as defaults in pump_config.py (SELECT: replace first-come with min_score or a quality filter); delete useless sensors/settings; re-run sim-style check on a DIFFERENT date range (e.g. end 2026-10-27) as validation; if nothing holds, say honestly: no edge -> Live ON only to watch.

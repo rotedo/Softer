@@ -101,4 +101,13 @@ u = open("lab_results/t_universe.md").read()
 assert "FAILED" not in u and "no filters" in u and "strict" in u and "PUMPS for candidate 'defaults'" in u and "caught AAA" in u and "coins with data: 2" in u, u[:2500]
 print(u[:1800])
 print("OK   universe mode")
+cfg.reset()
+job = {"name": "t_diag", "mode": "diag", "end": "2026-11-17", "days": 12, "syms": ["AAAUSDT", "BBBUSDT"], "test_days": 4,
+       "candidates": [{"tag": "loose", "settings": {"MIN_STRATEGIES": 1, "FILTER": {"max_run_pct": 0, "min_candle_usd": 0, "max_wick_ratio": 1}}}]}
+json.dump(job, open("job5.json", "w"))
+LAB.main("job5.json")
+g = open("lab_results/t_diag.md").read()
+assert "FAILED" not in g and "WHY STOPS HIT" in g and "EXIT RULES" in g and "bootstrap" in g, g[:3000]
+print(g[:2500])
+print("OK   diag mode")
 print("ALL LAB TESTS PASSED (fake data only)")
