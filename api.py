@@ -197,6 +197,8 @@ def handle(method, path, headers, body, client_ip="?"):
             return _r(200, backtester.run(**{k: v for k, v in data.items() if k in keep}))
         if p == "/api/news":
             return _r(200, news.headlines(_ask_fn()))
+        if p == "/api/narratives":
+            return _r(200, news.narratives())
         if p == "/api/calendar":
             return _r(200, news.calendar())
         if p == "/api/journal":

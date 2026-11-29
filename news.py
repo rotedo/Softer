@@ -76,3 +76,18 @@ def headlines(ask=None):
         except Exception:
             pass
     return items
+
+
+def narratives():
+    """Top crypto narratives = CoinGecko categories (free API), sorted by 24h market-cap change. Cached 10 min."""
+    def f():
+        d = json.loads(_get("https://api.coingecko.com/api/v3/coins/categories", 12))
+        out = []
+        for x in d:
+            mc, ch = x.get("market_cap"), x.get("market_cap_change_24h")
+            if not mc or ch is None or mc < 5e7:
+                continue
+            out.append({"name": x.get("name"), "chg": round(ch, 2), "mcap": mc, "vol": x.get("volume_24h"), "top": (x.get("top_3_coins_id") or [])[:3]})
+        out.sort(key=lambda r: -r["chg"])
+        return out[:40]
+    return _cached("narr", 600, f)

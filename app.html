@@ -2,121 +2,243 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Screener</title>
-<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0c0f24"><link rel="apple-touch-icon" href="/icon-192.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#E4F1FA"><link rel="apple-touch-icon" href="/icon-192.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <style>
-:root{--bg:#0a0d12;--card:#121826;--line:#232d40;--tx:#e8f0ff;--dim:#8f9bb3;--ac:#3d8bff;--up:#2ecc8f;--dn:#ff4d5e;--warn:#f5b042}
-*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-body{padding-bottom:env(safe-area-inset-bottom)}
-#top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:env(safe-area-inset-top) 8px 0}
-#tabs{display:flex;gap:4px;overflow-x:auto}
-#tabs button{flex:1;min-width:80px;background:none;border:0;color:var(--dim);padding:13px 6px;font-size:15px;font-weight:600;border-bottom:3px solid transparent}
-#tabs button.on{color:var(--tx);border-color:var(--ac)}
-main{padding:12px;max-width:820px;margin:0 auto}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
-h2{margin:0 0 4px;font-size:22px}h3{margin:0 0 10px;font-size:13px;letter-spacing:.08em;color:var(--dim);text-transform:uppercase}
-small,.dim{color:var(--dim);font-size:13px}
-input,select,textarea{width:100%;background:#0d1320;color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:11px;font-size:15px;margin:4px 0;font-family:inherit}
-textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;min-height:220px;white-space:pre;overflow:auto}
-button.b{background:#1a2338;color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:14px;font-weight:600}
-button.p{background:var(--ac);border-color:var(--ac);color:#fff}button.d{color:var(--dn)}
-.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.grow{flex:1;min-width:0}
-.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:700;background:#1a2338;color:var(--dim)}
-.t1{background:#16314f;color:#7cb8ff}.t2{background:#3a2a10;color:var(--warn)}
-.up{color:var(--up)}.dn{color:var(--dn)}.wr{color:var(--warn)}
-table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 4px;text-align:left;border-bottom:1px solid var(--line)}th{color:var(--dim);font-weight:600}
-.msg{margin:6px 0;padding:10px 12px;border-radius:12px;max-width:92%;white-space:pre-wrap;word-wrap:break-word}
-.me{background:#1b3a66;margin-left:auto}.ai{background:#161e30;border:1px solid var(--line)}
-#chat{min-height:46vh}
-.ok{color:var(--up)}.bad{color:var(--dn)}
-#lg{position:fixed;inset:0;z-index:99;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px}
+:root{color-scheme:light;--bg:#E4F1FA;--surface:#F6FBFE;--text:#1B1F23;--muted:#556572;--line:#CFE3F1;--sk:#D7E8F5;--up:#0E9F6E;--dn:#D64545;--wr:#B7791F;
+--ob:#16191B;--ob2:#1F2326;--ob-text:#E8ECEA;--ob-muted:#8A9490;--ob-up:#C9CDCB;--ob-dn:#050606;--ob-edge:#4A5156}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{height:100%;background:var(--bg)}
+body{height:100%;margin:0;background:var(--bg);color:var(--text);font:14px/1.45 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit;cursor:pointer}svg{display:block;max-width:100%}
+.app{position:relative;height:100%;max-width:520px;margin:0 auto;display:flex;flex-direction:column;overflow:hidden;padding-top:env(safe-area-inset-top,0)}
+.top{display:flex;align-items:center;gap:2px;padding:6px 14px 6px 6px;background:var(--surface);border-bottom:1px solid var(--line);flex:none}
+.top h1{margin:0;font-size:16px;font-weight:600;flex:1}
+.ib{width:42px;height:42px;border:0;background:transparent;border-radius:10px;display:flex;align-items:center;justify-content:center}
+.ib:active{background:var(--sk)}
+main{flex:1;overflow-y:auto;padding:16px 14px calc(24px + env(safe-area-inset-bottom,0));-webkit-overflow-scrolling:touch}
+main.enter>*{animation:up .45s cubic-bezier(.2,.7,.2,1) both}
+main.enter>*:nth-child(2){animation-delay:.05s}main.enter>*:nth-child(3){animation-delay:.1s}main.enter>*:nth-child(4){animation-delay:.15s}main.enter>*:nth-child(5){animation-delay:.2s}main.enter>*:nth-child(n+6){animation-delay:.25s}
+@keyframes up{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes shimmer{0%{background-position:-240px 0}100%{background-position:240px 0}}
+@keyframes bnc{0%,100%{transform:scaleY(.45);opacity:.45}50%{transform:scaleY(1);opacity:1}}
+@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes growY{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes pulse{0%,100%{opacity:.35}50%{opacity:1}}
+@keyframes spin{to{transform:rotate(360deg)}}
 
-/* ===== Aurora look (all pages) ===== */
-html,body{background:radial-gradient(620px 440px at 8% -4%,#5b3df5 0%,transparent 60%),radial-gradient(540px 440px at 100% 22%,#00b5d8 0%,transparent 55%),radial-gradient(520px 420px at 0% 96%,#e6399b 0%,transparent 55%),#0c0f24;background-attachment:fixed;color:#f3f4ff}
-:root{--bg:#0c0f24;--card:rgba(255,255,255,.09);--line:rgba(255,255,255,.16);--tx:#f3f4ff;--dim:#aab0d8;--ac:#7c9bff;--up:#4de3a8;--dn:#ff7d8f;--warn:#ffc46b}
-main{padding-bottom:120px}
-.card{backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-radius:20px;box-shadow:0 6px 24px rgba(0,0,0,.25)}
-input,select,textarea{background:rgba(255,255,255,.08)!important;border-color:rgba(255,255,255,.16)!important;color:var(--tx)!important}
-textarea{white-space:pre-wrap;word-wrap:break-word;font-family:inherit;font-size:15px}
-#sc{white-space:pre!important;font-family:ui-monospace,Menlo,Consolas,monospace!important;font-size:13px!important}
-button.b{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.18)}
-button.p{background:linear-gradient(135deg,#7c9bff,#c26bff);border:0;color:#fff}
-.pill{background:rgba(255,255,255,.12)}.t1{background:rgba(124,155,255,.28);color:#d3e0ff}.t2{background:rgba(255,196,107,.24);color:#ffdca3}
-#top{position:fixed;top:auto;bottom:0;left:0;right:0;border:0;border-top:1px solid var(--line);background:rgba(10,12,34,.62);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);padding:6px 8px calc(8px + env(safe-area-inset-bottom));z-index:30}
-#tabs{justify-content:space-around}
-#tabs button{flex:1;min-width:0;padding:6px 2px;font-size:12px;font-weight:500;border:0;display:flex;flex-direction:column;align-items:center;gap:1px;color:var(--dim)}
-#tabs button .ic{font-size:20px;line-height:1.1}
-#tabs button.on{color:#a9bfff}
-/* ===== AI screen ===== */
-#chat{min-height:30vh;padding:4px 2px}
-.u{margin:14px 0 14px auto;max-width:84%;background:rgba(255,255,255,.14);backdrop-filter:blur(14px);padding:10px 14px;border-radius:20px 20px 6px 20px;width:fit-content;white-space:pre-wrap;word-wrap:break-word}
-.a{margin:14px 0}.a .who{color:#c9d4ff;font-size:18px;margin-bottom:2px}.a p{margin:6px 0}.a ul{margin:6px 0;padding-left:20px}.a li{margin:3px 0}.a code{background:rgba(255,255,255,.12);padding:1px 6px;border-radius:6px}
-.used{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.used i{font-style:normal;font-size:12.5px;color:var(--dim);background:rgba(255,255,255,.1);padding:3px 10px;border-radius:99px}
-.think{color:var(--dim);display:flex;gap:5px;align-items:center;margin:10px 0}.think s{width:7px;height:7px;border-radius:50%;background:#9db6ff;display:inline-block;opacity:.4;animation:bl 1.2s infinite}.think s:nth-child(2){animation-delay:.2s}.think s:nth-child(3){animation-delay:.4s}
-@keyframes bl{0%,100%{opacity:.25}50%{opacity:1}}
-#cmp{position:fixed;left:0;right:0;bottom:calc(66px + env(safe-area-inset-bottom));z-index:25;padding:8px 12px}
-#cmi{max-width:820px;margin:0 auto}
-#csr{margin-bottom:6px}
-#bx{background:rgba(255,255,255,.1);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.2);border-radius:28px;padding:10px 10px 8px 18px;box-shadow:0 8px 30px rgba(0,0,0,.35)}
-#bx textarea{width:100%;border:0!important;background:transparent!important;margin:0;padding:6px 0;min-height:44px;max-height:190px;resize:none;overflow-y:auto;font-size:16.5px;outline:none}
-#bx .r{display:flex;align-items:center;gap:8px;margin-top:4px}
-#bx .chip{font-size:13.5px;color:var(--dim);border:1px solid rgba(255,255,255,.2);border-radius:99px;padding:6px 13px}
-#bx .sp{flex:1}
-.rb{width:46px;height:46px;border-radius:50%;border:0;background:rgba(255,255,255,.14);color:#fff;font-size:20px;flex:none}
-.rb.sd{background:linear-gradient(135deg,#7c9bff,#c26bff);font-size:22px}
+/* cards, text */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+h2{margin:0 0 4px;font-size:20px}
+h3,.h{margin:0 0 10px;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.h{margin:20px 0 8px}.h:first-child{margin-top:0}
+small,.dim{color:var(--muted);font-size:12.5px}
+.up{color:var(--up)}.dn,.bad{color:var(--dn)}.wr{color:var(--wr)}.ok{color:var(--up)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.grow{flex:1;min-width:0}
+.big{font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.grid2 .card{margin:0}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;background:var(--sk);color:var(--muted)}
+.t1{background:#CFE6F7;color:#1D5F8F}.t2{background:#F6E6C8;color:#8A5A12}
+input,select,textarea{width:100%;background:#fff;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:11px;font-size:15px;margin:4px 0;font-family:inherit;outline:none}
+input:focus,select:focus,textarea:focus{border-color:#8DB9D8}
+input[type=checkbox]{width:auto;margin:0}
+textarea{min-height:90px;resize:vertical}
+#sc{min-height:220px;white-space:pre;overflow:auto;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+button.b{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:14px;font-weight:600;transition:transform .1s}
+button.b:active{transform:scale(.97);background:var(--sk)}
+button.p{background:var(--text);border-color:var(--text);color:#fff}button.p:active{background:#333}
+button.d{color:var(--dn)}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:7px 4px;text-align:left;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:600}
+.al{display:flex;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.al:last-child{border-bottom:0}
+
+/* loading animations */
+.sk{display:block;height:9px;border-radius:5px;background:linear-gradient(90deg,var(--sk) 0,#EAF4FB 120px,var(--sk) 240px);background-size:480px 100%;animation:shimmer 1.3s linear infinite}
+.sk.l{height:16px}.sk.c{width:30px;height:30px;border-radius:50%;flex:none}
+.ld{display:inline-flex;align-items:flex-end;gap:3px;height:18px;vertical-align:middle}
+.ld i{width:5px;height:100%;border-radius:2px;background:var(--text);transform-origin:bottom;animation:bnc 1s ease-in-out infinite}
+.ld i:nth-child(2){animation-delay:.15s;background:#7C8B96}.ld i:nth-child(3){animation-delay:.3s}.ld i:nth-child(4){animation-delay:.45s;background:#7C8B96}
+.ld.big2{height:34px;gap:5px}.ld.big2 i{width:8px}
+.ldbox{display:flex;flex-direction:column;align-items:center;gap:14px;padding:36px 0}
+.think{display:flex;gap:5px;align-items:center;margin:10px 0}.think s{width:8px;height:8px;border-radius:50%;background:var(--text);display:inline-block;animation:pulse 1.1s infinite}.think s:nth-child(2){animation-delay:.2s}.think s:nth-child(3){animation-delay:.4s}
+.spin{width:16px;height:16px;border-radius:50%;border:2px solid var(--sk);border-top-color:var(--text);animation:spin .7s linear infinite;display:inline-block;vertical-align:middle}
+
+/* diverging bars */
+.mv{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}.mv:last-child{border-bottom:0}
+.mv .nm{width:58px;font-weight:600;font-size:13px}
+.dv{flex:1;height:10px;position:relative}.dv b{position:absolute;left:50%;top:-4px;bottom:-4px;width:1px;background:var(--line)}
+.dv i{position:absolute;top:0;height:10px;border-radius:3px;animation:grow .7s cubic-bezier(.2,.7,.2,1) both}
+.pct{width:62px;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+
+/* narratives */
+.nr{padding:12px 0;border-bottom:1px solid var(--line);animation:up .4s both}.nr:last-child{border-bottom:0}
+.nr .bar{height:6px;border-radius:3px;background:var(--sk);margin-top:8px;overflow:hidden}
+.nr .bar i{display:block;height:100%;border-radius:3px;transform-origin:left;animation:grow .8s cubic-bezier(.2,.7,.2,1) both}
+.seg{display:flex;gap:6px;margin-bottom:12px}.seg button{flex:1;padding:9px;border:1px solid var(--line);background:var(--surface);border-radius:10px;font-weight:600;color:var(--muted)}.seg button.on{background:var(--text);color:#fff;border-color:var(--text)}
+
+/* obsidian flow */
+.dark{background:var(--ob);border:1px solid var(--ob);border-radius:14px;padding:14px;color:var(--ob-text);margin-bottom:12px}
+.dark svg .fp{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.3s ease-out forwards}
+.dark svg .nd{transform-box:fill-box;transform-origin:center top;animation:growY .8s ease-out both}
+.dark svg .lb{animation:fade .8s .3s both}
+.tot{display:flex;gap:24px;margin-top:12px}.tot small{display:block;color:var(--ob-muted);font-size:11px}.tot strong{font-size:18px;font-weight:600}
+
+/* AI */
+.u{margin:12px 0 12px auto;max-width:86%;background:var(--text);color:#fff;padding:10px 14px;border-radius:18px 18px 4px 18px;width:fit-content;white-space:pre-wrap;word-wrap:break-word;animation:up .3s both}
+.a{margin:12px 0;animation:up .3s both}.a .who{font-size:18px;margin-bottom:2px}.a p{margin:6px 0}.a ul{margin:6px 0;padding-left:20px}.a code{background:var(--sk);padding:1px 6px;border-radius:6px}
+.used{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.used i{font-style:normal;font-size:12px;color:var(--muted);background:var(--sk);padding:3px 10px;border-radius:99px}
+#cmp{position:sticky;bottom:0;padding:8px 0 4px;background:linear-gradient(transparent,var(--bg) 24%)}
+#bx{background:var(--surface);border:1px solid var(--line);border-radius:24px;padding:8px 8px 8px 16px;box-shadow:0 4px 18px rgba(27,31,35,.08)}
+#bx textarea{border:0;background:transparent;margin:0;padding:6px 0;min-height:42px;max-height:170px;resize:none;font-size:16px}
+#bx .r{display:flex;align-items:center;gap:8px}.chip{font-size:13px;color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:5px 12px}.sp{flex:1}
+.rb{width:42px;height:42px;border-radius:50%;border:0;background:var(--sk);font-size:18px}.rb.sd{background:var(--text);color:#fff}
+
+/* drawer */
+.scrim{position:absolute;inset:0;background:rgba(27,31,35,.25);opacity:0;pointer-events:none;transition:opacity .2s;z-index:40}
+.drawer{position:absolute;top:0;bottom:0;left:0;width:78%;max-width:310px;background:var(--surface);border-right:1px solid var(--line);padding:calc(10px + env(safe-area-inset-top,0)) 12px 16px;display:flex;flex-direction:column;gap:8px;transform:translateX(-100%);transition:transform .25s cubic-bezier(.2,.7,.2,1);z-index:50;overflow-y:auto}
+.menu-open .scrim{opacity:1;pointer-events:auto}.menu-open .drawer{transform:none}
+.dtop{display:flex;align-items:center;justify-content:space-between;padding-left:8px;margin-bottom:6px;font-weight:700;font-size:16px}
+.opt{height:46px;border:1px solid var(--line);border-radius:12px;background:var(--surface);text-align:left;padding:0 14px;font-weight:600;display:flex;align-items:center;gap:12px;opacity:0;transform:translateX(-12px);transition:background .15s}
+.menu-open .opt{animation:slide .35s cubic-bezier(.2,.7,.2,1) forwards}
+.menu-open .opt:nth-of-type(1){animation-delay:.04s}.menu-open .opt:nth-of-type(2){animation-delay:.08s}.menu-open .opt:nth-of-type(3){animation-delay:.12s}.menu-open .opt:nth-of-type(4){animation-delay:.16s}.menu-open .opt:nth-of-type(5){animation-delay:.2s}.menu-open .opt:nth-of-type(6){animation-delay:.24s}.menu-open .opt:nth-of-type(7){animation-delay:.28s}
+@keyframes slide{to{opacity:1;transform:none}}
+.opt:active{background:var(--bg)}.opt.on{background:var(--text);color:#fff;border-color:var(--text)}
+.opt .ic{width:22px;text-align:center;font-size:17px}
+
+/* pump frame */
+#pf{position:absolute;inset:0;background:var(--bg);z-index:30;display:none;flex-direction:column;padding-top:env(safe-area-inset-top,0)}
+#pf.open{display:flex;animation:fade .25s both}
+#pf iframe{flex:1;border:0;width:100%;background:#fff}
+
+#lg{position:fixed;inset:0;z-index:99;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px}
 </style></head><body>
-<div id="top"><div id="tabs"></div></div>
-<main id="m"></main>
+<div class="app" id="app">
+  <header class="top">
+    <button class="ib" id="openMenu" aria-label="Menu"><svg width="18" height="14" viewBox="0 0 18 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M1 1.5h16M1 7h16M1 12.5h16"/></svg></button>
+    <h1 id="title">Dashboard</h1><span id="spin"></span>
+  </header>
+  <main id="m"></main>
+  <div id="pf"><header class="top"><button class="ib" id="pfb" aria-label="Back"><svg width="10" height="16" viewBox="0 0 10 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.5L2 8l6 6.5"/></svg></button><h1>Pump system</h1></header><iframe id="pfr" title="Pump"></iframe></div>
+  <div class="scrim" id="scrim"></div>
+  <aside class="drawer" aria-label="Menu"><div class="dtop"><span>Screener</span><button class="ib" id="closeMenu" aria-label="Close"><svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M1 1l12 12M13 1L1 13"/></svg></button></div><div id="dm" style="display:contents"></div></aside>
+</div>
 <script>
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const TABS=[['home','<span class="ic">\u2302</span>Dashboard'],['ai','<span class="ic">\u2726</span>AI'],['scripts','<span class="ic">\u2261</span>Scripts'],['pump','<span class="ic">\u26A1</span>Pump'],['settings','<span class="ic">\u2699</span>Settings']];
-let TAB='home', HIST=[], TIMER=null, EDIT=null;
+const NAV=[['home','⌂','Dashboard'],['ai','✦','AI'],['flow','⇅','Market flow'],['narr','◎','Narratives'],['scripts','≡','Scripts'],['pump','⚡','Pump system'],['settings','⚙','Settings']];
+let TAB='home',HIST=[],TIMER=null,EDIT=null,NSORT='hot';
 async function api(p,o={}){const r=await fetch(p,Object.assign({credentials:'same-origin',headers:{}},o));
   if(r.status===401){login();throw new Error('login required')}
   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('error '+r.status));return j}
 const post=(p,b)=>api(p,{method:'POST',body:JSON.stringify(b||{})});
 const age=s=>s==null?'-':s<90?Math.round(s)+'s':s<5400?Math.round(s/60)+'m':s<172800?Math.round(s/3600)+'h':Math.round(s/86400)+'d';
 const tm=ms=>new Date(ms).toLocaleString([], {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+const fmt=v=>v>=1e9?(v/1e9).toFixed(2)+'B':v>=1e6?(v/1e6).toFixed(1)+'M':v>=1e3?(v/1e3).toFixed(0)+'K':String(Math.round(v));
 
-function login(msg){if($('#lg'))return;const d=document.createElement('div');d.id='lg';
+/* ---- loading animations ---- */
+const ld=(big)=>'<span class="ld'+(big?' big2':'')+'" role="status" aria-label="loading"><i></i><i></i><i></i><i></i></span>';
+const sk=(w,c)=>'<span class="sk '+(c||'')+'" style="width:'+w+'"></span>';
+const skRows=n=>'<div class="card">'+Array.from({length:n},()=>'<div class="al"><span class="sk c"></span><div class="grow" style="display:flex;flex-direction:column;gap:7px">'+sk('55%')+sk('32%')+'</div>'+sk('44px')+'</div>').join('')+'</div>';
+const skDash='<div class="grid2">'+Array.from({length:4},()=>'<div class="card" style="display:flex;flex-direction:column;gap:12px">'+sk('45%')+sk('65%','l')+sk('35%')+'</div>').join('')+'</div>'+skRows(3);
+const loadBox=t=>'<div class="ldbox">'+ld(1)+'<small>'+(t||'')+'</small></div>';
+const busy=(on)=>{$('#spin').innerHTML=on?'<span class="spin"></span>':''};
+function cu(root){(root||document).querySelectorAll('[data-cu]').forEach(el=>{const to=+el.dataset.cu,dec=+(el.dataset.dec||0),t0=performance.now();
+  const f=t=>{const k=Math.min(1,(t-t0)/800),e=1-Math.pow(1-k,3);el.textContent=(to*e).toFixed(dec);if(k<1)requestAnimationFrame(f)};requestAnimationFrame(f)})}
+
+/* ---- login ---- */
+function login(){if($('#lg'))return;const d=document.createElement('div');d.id='lg';
  d.innerHTML='<div style="width:100%;max-width:320px"><h2>Screener</h2><div class="dim" id="lgm">Enter admin password</div><input id="lgp" type="password" placeholder="Password"><button class="b p" id="lgb" style="width:100%;margin-top:8px;padding:13px">Login</button></div>';
  document.body.appendChild(d);
  const go=async()=>{try{await post('/api/login',{password:$('#lgp').value});d.remove();show(TAB)}catch(e){$('#lgm').textContent=e.message}};
  $('#lgb').onclick=go;$('#lgp').onkeydown=e=>{if(e.key=='Enter')go()}}
 
-function tabs(){$('#tabs').innerHTML=TABS.map(t=>`<button class="${t[0]==TAB?'on':''}" data-t="${t[0]}">${t[1]}</button>`).join('');
- document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>show(b.dataset.t))}
-function show(t){if(t==='pump'){location.href='/pump';return}TAB=t;clearInterval(TIMER);tabs();({home,ai,scripts,settings})[t]()}
+/* ---- navigation ---- */
+const menu=o=>$('#app').classList.toggle('menu-open',o);
+function drawerPaint(){$('#dm').innerHTML=NAV.map(n=>`<button class="opt ${n[0]==TAB?'on':''}" data-t="${n[0]}"><span class="ic">${n[1]}</span>${n[2]}</button>`).join('');
+ document.querySelectorAll('#dm .opt').forEach(b=>b.onclick=()=>{menu(false);show(b.dataset.t)})}
+function setMain(h){const m=$('#m');m.innerHTML=h;m.classList.remove('enter');void m.offsetWidth;m.classList.add('enter');m.scrollTop=0}
+function show(t){clearInterval(TIMER);busy(0);
+ if(t==='pump'){$('#pfr').src='/pump';$('#pf').classList.add('open');return}
+ $('#pf').classList.remove('open');TAB=t;$('#title').textContent=NAV.find(n=>n[0]==t)[2];drawerPaint();
+ ({home,ai,flow,narr,scripts,settings})[t]()}
+$('#openMenu').onclick=()=>{drawerPaint();menu(true)};$('#closeMenu').onclick=()=>menu(false);$('#scrim').onclick=()=>menu(false);
+$('#pfb').onclick=()=>{$('#pf').classList.remove('open');$('#pfr').src='about:blank'};
 
 /* ---------------- Dashboard ---------------- */
-async function home(){
- $('#m').innerHTML='<div class="card"><a href="/pump" style="display:block;text-align:center;padding:14px;border-radius:10px;background:#3d8bff;color:#fff;font-weight:600;text-decoration:none">\u26A1 Pump system: Download \u00b7 Backtest \u00b7 Live \u00b7 Settings</a></div><div class="card"><h2>Welcome \u{1F44B}</h2><small>Screener is watching your liquid coins (Tier 1).</small></div><div id="hd"></div>';
- const draw=async()=>{try{const d=await api('/api/dashboard');
+function home(){
+ setMain('<div id="hd">'+skDash+'</div>');
+ const draw=async(first)=>{busy(!first);try{
+  const [d,cs,nr]=await Promise.all([api('/api/dashboard'),api('/api/coins').catch(()=>[]),api('/api/narratives').catch(()=>null)]);
   const t1=d.tiers.filter(x=>x.tier==1).length,t2=d.tiers.filter(x=>x.tier==2).length;
-  $('#hd').innerHTML=`<div class="card"><div class="row"><div class="grow"><h3>Coins</h3><b style="font-size:22px">${t1+t2}</b> <small>Tier 1: ${t1} \u00b7 Tier 2: ${t2}</small></div>
-   <div class="grow"><h3>Scripts ON</h3><b style="font-size:22px">${d.scripts_on}</b></div>
-   <div class="grow"><h3>AI keys</h3><b style="font-size:22px" class="${d.ai_keys?'up':'dn'}">${d.ai_keys}</b></div></div>
-   <small>Last screener run: ${d.last.run?tm(d.last.run)+' \u00b7 '+d.last.checked+' checks':'not yet'}</small>${d.last.error?'<div class="wr"><small>'+esc(d.last.error)+'</small></div>':''}</div>
-   <div class="card"><h3>Latest alerts</h3>${d.alerts.length?d.alerts.map(a=>`<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><span class="${a.side=='long'?'up':'dn'}"><b>${a.side.toUpperCase()}</b></span><b>${esc(a.sym)}</b><small class="grow">${esc(a.script)} \u00b7 ${a.tf} \u00b7 ${a.price}</small><small>${tm(a.ts)}${a.sent?'':' \u26a0'}</small></div>`).join(''):'<small>No alert yet. Turn a script ON in Scripts.</small>'}</div>
-   <div class="card"><h3>Tier coins</h3>${d.tiers.length?d.tiers.map(x=>`<span class="pill t${x.tier}" style="margin:2px">${esc(x.sym.replace('USDT',''))} T${x.tier}</span>`).join(''):'<small>No coin has passed the liquidity filter yet (wait for the first scan).</small>'}</div>`
- }catch(e){$('#hd').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}};
- draw();TIMER=setInterval(draw,15000)}
+  const mv=(Array.isArray(cs)?cs:[]).filter(c=>c.chg!=null&&c.qv>0).sort((a,b)=>Math.abs(b.chg)-Math.abs(a.chg)).slice(0,8);
+  const mx=Math.max(1,...mv.map(c=>Math.abs(c.chg)));
+  const nn=Array.isArray(nr)?nr.slice(0,3):[];
+  $('#hd').innerHTML=`<div class="grid2">
+   <div class="card"><h3>Coins</h3><div class="big" data-cu="${t1+t2}">0</div><small>Tier 1: ${t1} · Tier 2: ${t2}</small></div>
+   <div class="card"><h3>Scripts ON</h3><div class="big" data-cu="${d.scripts_on}">0</div><small>sending alerts</small></div>
+   <div class="card"><h3>AI keys</h3><div class="big ${d.ai_keys?'up':'dn'}" data-cu="${d.ai_keys}">0</div><small>${d.ai_keys?'AI ready':'add in Settings'}</small></div>
+   <div class="card"><h3>Last scan</h3><div class="big" style="font-size:18px">${d.last.run?tm(d.last.run):'-'}</div><small>${d.last.run?d.last.checked+' checks':'not yet'}</small></div></div>
+   ${d.last.error?'<div class="card wr"><small>'+esc(d.last.error)+'</small></div>':''}
+   <p class="h">Top movers (24h)</p><div class="card">${mv.length?mv.map((c,i)=>{const up=c.chg>=0,w=Math.abs(c.chg)/mx*50;return `<div class="mv"><span class="nm">${esc(c.sym.replace('USDT',''))}</span><div class="dv"><b></b><i style="background:${up?'var(--up)':'var(--dn)'};width:${w}%;${up?'left:50%;transform-origin:left':'right:50%;transform-origin:right'};animation-delay:${i*.06}s"></i></div><span class="pct ${up?'up':'dn'}">${up?'+':''}${c.chg.toFixed(1)}%</span></div>`}).join(''):'<small>No coin data yet.</small>'}</div>
+   ${nn.length?'<p class="h">Hot narratives</p><div class="card">'+nn.map((n,i)=>`<div class="al" style="animation:up .4s ${i*.07}s both"><b class="grow">${esc(n.name)}</b><span class="pct ${n.chg>=0?'up':'dn'}">${n.chg>=0?'+':''}${n.chg.toFixed(1)}%</span></div>`).join('')+'<button class="b" id="gn" style="width:100%;margin-top:8px">All narratives</button></div>':''}
+   <p class="h">Latest alerts</p><div class="card">${d.alerts.length?d.alerts.map(a=>`<div class="al"><b class="${a.side=='long'?'up':'dn'}">${a.side.toUpperCase()}</b><b>${esc(a.sym)}</b><small class="grow">${esc(a.script)} · ${a.tf} · ${a.price}</small><small>${tm(a.ts)}${a.sent?'':' ⚠'}</small></div>`).join(''):'<small>No alert yet. Turn a script ON in Scripts.</small>'}</div>
+   <p class="h">Tier coins</p><div class="card">${d.tiers.length?d.tiers.map(x=>`<span class="pill t${x.tier}" style="margin:2px">${esc(x.sym.replace('USDT',''))} T${x.tier}</span>`).join(''):'<small>Waiting for the first liquidity scan.</small>'}</div>`;
+  cu($('#hd'));if($('#gn'))$('#gn').onclick=()=>show('narr');
+ }catch(e){$('#hd').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}busy(0)};
+ draw(1);TIMER=setInterval(()=>draw(0),20000)}
+
+/* ---------------- Market flow (obsidian) ---------------- */
+function flow(){
+ setMain('<p class="h">Flow</p><div class="dark">'+loadBox('').replace('var(--text)','#E8ECEA')+'</div>');
+ $('#m .dark .ld').style.filter='invert(1)';
+ const go=async()=>{try{
+  const cs=(await api('/api/coins')).filter(c=>c.chg!=null&&c.qv>0).sort((a,b)=>b.qv-a.qv).slice(0,14);
+  if(!cs.length){setMain('<div class="card"><small>No coin data yet.</small></div>');return}
+  const rows=cs.map(c=>[c.sym.replace('USDT',''),(c.chg>=0?1:-1)*c.qv,c.chg]).sort((a,b)=>b[1]-a[1]);
+  const P=rows.filter(r=>r[1]>0).reduce((s,r)=>s+r[1],0),N=rows.filter(r=>r[1]<0).reduce((s,r)=>s-r[1],0);
+  const W=330,top=8,rowH=30,n=rows.length,H=top*2+n*rowH,gap=20,k=(H-top*2-gap)/((P+N)||1),mx=Math.max(...rows.map(r=>Math.abs(r[1])));
+  const x0=128,x1=312,xm=(x0+x1)/2;let gy=top,ry=top+P*k+gap,paths='',left='';
+  rows.forEach((r,i)=>{const v=r[1],t=Math.max(Math.abs(v)*k,1.5),cy=top+i*rowH+rowH/2,up=v>=0,fill=up?'var(--ob-up)':'var(--ob-dn)',ed=up?'#8A908D':'var(--ob-edge)';
+   let y1;if(up){y1=gy+t/2;gy+=t}else{y1=ry+t/2;ry+=t}
+   const d=`M${x0},${cy} C${xm},${cy} ${xm},${y1} ${x1},${y1}`;
+   paths+=`<path d="${d}" fill="none" stroke="${ed}" stroke-opacity=".9" stroke-width="${(t+1.6).toFixed(1)}" pathLength="1" class="fp" style="animation-delay:${i*.05}s"/><path d="${d}" fill="none" stroke="${fill}" stroke-opacity="${up?.55:.95}" stroke-width="${t.toFixed(1)}" pathLength="1" class="fp" style="animation-delay:${i*.05}s"/>`;
+   left+=`<g class="lb" style="animation-delay:${i*.04}s"><text x="0" y="${cy+4}" font-size="11" fill="#E8ECEA">${esc(r[0])}</text><rect x="62" y="${cy-3}" width="${(Math.abs(v)/mx*46).toFixed(1)}" height="6" rx="2" fill="${fill}" stroke="${ed}" stroke-width="1"/><line x1="114" y1="${cy}" x2="${x0}" y2="${cy}" stroke="${ed}" stroke-width="1.5"/></g>`});
+  const nodes=`<rect class="nd" x="${x1}" y="${top}" width="7" height="${P*k}" rx="2" fill="var(--ob-up)"/><rect class="nd" x="${x1}" y="${top+P*k+gap}" width="7" height="${N*k}" rx="2" fill="var(--ob-dn)" stroke="var(--ob-edge)"/>`;
+  setMain(`<p class="h">Market flow</p><div class="dark"><svg viewBox="0 0 ${W+10} ${H}" width="100%" role="img" aria-label="Market flow chart">${paths}${left}${nodes}</svg>
+   <div class="tot"><div><small>Coins rising</small><strong style="color:var(--ob-up)">$${fmt(P)}</strong></div><div><small>Coins falling</small><strong style="color:#fff;text-shadow:0 0 0 #000;border-bottom:2px solid var(--ob-edge)">$${fmt(N)}</strong></div></div>
+   <p style="margin:12px 0 0;font-size:11px;color:var(--ob-muted)">Top ${n} coins by 24h turnover. Light grey = coin is up, black = coin is down. Width = traded volume. This is a volume proxy, not real net inflow.</p></div>
+   <p class="h">Detail</p><div class="card">${rows.map((r,i)=>`<div class="mv" style="animation:up .35s ${i*.04}s both"><span class="nm">${esc(r[0])}</span><span class="grow dim">$${fmt(Math.abs(r[1]))}</span><span class="pct ${r[2]>=0?'up':'dn'}">${r[2]>=0?'+':''}${r[2].toFixed(1)}%</span></div>`).join('')}</div>`);
+ }catch(e){setMain('<div class="card bad">'+esc(e.message)+'</div>')}};
+ go();TIMER=setInterval(go,60000)}
+
+/* ---------------- Narratives ---------------- */
+async function narr(){
+ setMain('<div class="seg"><button class="on">Hot</button><button>Cold</button></div>'+skRows(5));
+ try{const d=await api('/api/narratives');
+  if(!Array.isArray(d)){setMain('<div class="card"><b class="wr">Narratives not available</b><br><small>'+esc(d.error||'CoinGecko did not answer. Try again in a minute.')+'</small></div>');return}
+  const draw=()=>{const L=d.slice().sort((a,b)=>NSORT=='hot'?b.chg-a.chg:a.chg-b.chg).slice(0,15),mx=Math.max(1,...L.map(x=>Math.abs(x.chg)));
+   setMain(`<div class="seg"><button data-s="hot" class="${NSORT=='hot'?'on':''}">Hot</button><button data-s="cold" class="${NSORT=='cold'?'on':''}">Cold</button></div>
+   <div class="card"><h3>Top narratives · 24h market cap change</h3>${L.map((x,i)=>{const up=x.chg>=0;return `<div class="nr" style="animation-delay:${i*.04}s"><div class="row"><b class="grow">${esc(x.name)}</b><span class="pct ${up?'up':'dn'}">${up?'+':''}${x.chg.toFixed(1)}%</span></div><small>Cap $${fmt(x.mcap)}${x.vol?' · Vol $'+fmt(x.vol):''}${x.top.length?' · '+x.top.map(t=>esc(t.replace(/-/g,' '))).join(', '):''}</small><div class="bar"><i style="width:${Math.abs(x.chg)/mx*100}%;background:${up?'var(--up)':'var(--dn)'};animation-delay:${i*.04+.1}s"></i></div></div>`}).join('')}</div><small>Source: CoinGecko categories. A narrative is a group of coins (AI, memes, RWA...).</small>`);
+   document.querySelectorAll('.seg [data-s]').forEach(b=>b.onclick=()=>{NSORT=b.dataset.s;draw()})};
+  draw();
+ }catch(e){setMain('<div class="card bad">'+esc(e.message)+'</div>')}}
 
 /* ---------------- AI ---------------- */
 function ai(){
- $('#m').innerHTML='<div id="chat"></div><div style="height:240px"></div><div id="cmp"><div id="cmi"><div id="csr" style="display:none"><input id="cs" placeholder="Coins: BTC, SOL ... (empty = all Tier coins)" autocapitalize="characters" autocomplete="off"></div><div id="bx"><textarea id="ci" rows="1" placeholder="Ask about any coin\u2026" autocomplete="off"></textarea><div class="r"><span class="chip" id="cc">\uff0b Coins</span><span class="sp"></span><button class="rb" id="mic" title="Voice">\ud83c\udfa4</button><button class="rb sd" id="cb" title="Send">\u2191</button></div></div></div></div>';
+ setMain('<div id="chat"></div><div id="cmp"><div id="csr" style="display:none"><input id="cs" placeholder="Coins: BTC, SOL ... (empty = all Tier coins)" autocapitalize="characters" autocomplete="off"></div><div id="bx"><textarea id="ci" rows="1" placeholder="Ask about any coin…" autocomplete="off"></textarea><div class="r"><span class="chip" id="cc">＋ Coins</span><span class="sp"></span><button class="rb" id="mic" title="Voice">🎤</button><button class="rb sd" id="cb" title="Send">↑</button></div></div></div>');
  const md=s=>{let t=esc(String(s||'').replace(/\s*\[[a-z_]+(?:\([^\]]*\))?\]/g,''));
   t=t.replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/`([^`]+)`/g,'<code>$1</code>');
   let o='',ul=false;
-  for(const l of t.split('\n')){const q=l.match(/^\s*(?:[-*\u2022]|\d+[.)])\s+(.*)$/);
+  for(const l of t.split('\n')){const q=l.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)$/);
    if(q){if(!ul){o+='<ul>';ul=true}o+='<li>'+q[1]+'</li>'}else{if(ul){o+='</ul>';ul=false}if(l.trim())o+='<p>'+l+'</p>'}}
   return o+(ul?'</ul>':'')};
- const paint=()=>{$('#chat').innerHTML=HIST.length?HIST.map(h=>h.role=='user'?`<div class="u">${esc(h.text)}</div>`:`<div class="a"><div class="who">\u2726</div>${h.text=='\u2026'?'<div class="think"><s></s><s></s><s></s>&nbsp;thinking\u2026</div>':md(h.text)}${(h.tools&&h.tools.length)?'<div class="used">'+h.tools.map(t=>'<i>'+esc(t)+'</i>').join('')+'</div>':''}</div>`).join(''):'<div class="a"><div class="who">\u2726</div><p class="dim">Ask anything about your coins. The AI uses your collected data and Google search. You can also say: "make an alert script for ..." and it will save one (OFF) for you.</p></div>';window.scrollTo(0,document.body.scrollHeight)};
- const fit=()=>{const t=$('#ci');t.style.height='auto';t.style.height=Math.min(t.scrollHeight,190)+'px'};
+ const paint=()=>{$('#chat').innerHTML=HIST.length?HIST.map(h=>h.role=='user'?`<div class="u">${esc(h.text)}</div>`:`<div class="a"><div class="who">✦</div>${h.text=='…'?'<div class="think"><s></s><s></s><s></s></div>':md(h.text)}${(h.tools&&h.tools.length)?'<div class="used">'+h.tools.map(t=>'<i>'+esc(t)+'</i>').join('')+'</div>':''}</div>`).join(''):'<div class="a"><div class="who">✦</div><p class="dim">Ask anything about your coins. The AI uses your collected data and Google search. You can also say: "make an alert script for ..." and it will save one (OFF) for you.</p></div>';$('#m').scrollTop=$('#m').scrollHeight};
+ const fit=()=>{const t=$('#ci');t.style.height='auto';t.style.height=Math.min(t.scrollHeight,170)+'px'};
  paint();
  const send=async()=>{const text=$('#ci').value.trim();if(!text)return;$('#ci').value='';fit();HIST.push({role:'user',text});paint();
-  const raw=$('#cs').value.split(',').map(x=>x.trim().toUpperCase()).filter(Boolean);let syms=raw;
+  let syms=$('#cs').value.split(',').map(x=>x.trim().toUpperCase()).filter(Boolean);
   if(!syms.length){try{syms=(await api('/api/dashboard')).tiers.map(t=>t.sym)}catch(e){}}
-  HIST.push({role:'ai',text:'\u2026'});paint();
+  HIST.push({role:'ai',text:'…'});paint();
   try{const r=await post('/api/chat',{syms:syms.length?syms:['BTCUSDT'],text,history:HIST.slice(-8,-2)});HIST[HIST.length-1].text=r.answer;HIST[HIST.length-1].tools=[...new Set((r.trace||[]).map(t=>t.tool))]}
   catch(e){HIST[HIST.length-1].text='Error: '+e.message}paint()};
  $('#ci').oninput=fit;$('#cb').onclick=send;$('#cc').onclick=()=>{const r=$('#csr');r.style.display=r.style.display=='none'?'block':'none'};
@@ -127,63 +249,64 @@ function ai(){
    const mt=MediaRecorder.isTypeSupported('audio/webm;codecs=opus')?'audio/webm;codecs=opus':'';
    rec=new MediaRecorder(st,mt?{mimeType:mt}:{});chunks=[];
    rec.ondataavailable=e=>chunks.push(e.data);
-   rec.onstop=async()=>{clearTimeout(stopT);st.getTracks().forEach(t=>t.stop());$('#mic').textContent='\ud83c\udfa4';
+   rec.onstop=async()=>{clearTimeout(stopT);st.getTracks().forEach(t=>t.stop());$('#mic').textContent='🎤';
     const blob=new Blob(chunks,{type:rec.mimeType||'audio/webm'});rec=null;
-    $('#ci').placeholder='Writing\u2026';
+    $('#ci').placeholder='';busy(1);
     try{const b64=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=no;r.readAsDataURL(blob)});
      const r=await post('/api/transcribe',{audio:b64,mime:blob.type});$('#ci').value=($('#ci').value+' '+r.text).trim()}
-    catch(e){$('#ci').value='';$('#ci').placeholder=e.message;return}
-    $('#ci').placeholder='Message\u2026'};
-   rec.start();$('#mic').textContent='\u23f9';stopT=setTimeout(()=>rec&&rec.stop(),60000)
+    catch(e){$('#ci').value='';$('#ci').placeholder=e.message;busy(0);return}
+    busy(0);$('#ci').placeholder='Message…'};
+   rec.start();$('#mic').textContent='⏹';stopT=setTimeout(()=>rec&&rec.stop(),60000)
   }catch(e){$('#ci').placeholder='Mic blocked: '+e.message}}}
+
 /* ---------------- Scripts ---------------- */
 const NEW={id:0,name:'My script',tf:'15m',on:false,code:'# Return 1 (long), -1 (short) or 0 for every candle.\n# c[i] has t,o,h,l,c,v,delta,bp,cvd  |  f has delta,bp,cvd,body,upper,lower  |  helpers: sma ema highest lowest atr math\ndef signals(c, f):\n    out = [0] * len(c)\n    for i in range(1, len(c)):\n        if c[i]["c"] > c[i-1]["h"] and f["delta"][i] > 0:\n            out[i] = 1\n    return out\n'};
 async function scripts(){
- $('#m').innerHTML='<div class="card">Loading\u2026</div>';
+ setMain(skRows(4));
  try{const d=await api('/api/scripts');
   if(EDIT){editor(EDIT);return}
-  $('#m').innerHTML=`<div class="card"><h3>Screener</h3><div class="row"><small>Check every</small><input id="ev" type="number" min="1" max="120" value="${d.cfg.every_min}" style="width:80px"><small>min</small><label class="row"><input type="checkbox" id="aic" ${d.cfg.ai?'checked':''} style="width:auto"><small>AI note in alert</small></label><button class="b" id="cfs">Save</button><button class="b p" id="run">Run now</button></div><div class="row" style="margin-top:8px"><label class="row"><input type="checkbox" id="spo" ${d.cfg.spike.on?'checked':''} style="width:auto"><small>Spike alert</small></label><input id="spp" type="number" step="0.5" min="0.5" value="${d.cfg.spike.pct}" style="width:70px"><small>% in</small><input id="spm" type="number" min="1" max="15" value="${d.cfg.spike.mins}" style="width:60px"><small>min</small><label class="row"><input type="checkbox" id="un2" ${d.cfg.universe=='tier2'?'checked':''} style="width:auto"><small>Tier 2 only</small></label></div><div id="rm" class="dim"></div></div>
+  setMain(`<div class="card"><h3>Screener</h3><div class="row"><small>Check every</small><input id="ev" type="number" min="1" max="120" value="${d.cfg.every_min}" style="width:80px"><small>min</small><label class="row"><input type="checkbox" id="aic" ${d.cfg.ai?'checked':''}><small>AI note in alert</small></label><button class="b" id="cfs">Save</button><button class="b p" id="run">Run now</button></div><div class="row" style="margin-top:8px"><label class="row"><input type="checkbox" id="spo" ${d.cfg.spike.on?'checked':''}><small>Spike alert</small></label><input id="spp" type="number" step="0.5" min="0.5" value="${d.cfg.spike.pct}" style="width:70px"><small>% in</small><input id="spm" type="number" min="1" max="15" value="${d.cfg.spike.mins}" style="width:60px"><small>min</small><label class="row"><input type="checkbox" id="un2" ${d.cfg.universe=='tier2'?'checked':''}><small>Tier 2 only</small></label></div><div id="rm" class="dim"></div></div>
   <div class="card"><h3>AI writes a script</h3><textarea id="aip" placeholder="Describe the setup in words (Hindi/English)" style="min-height:70px"></textarea><div class="row"><button class="b p" id="aib">Write script</button><small id="aim" class="dim grow"></small></div></div>
-  ${d.scripts.map(s=>`<div class="card"><div class="row"><div class="grow"><b>${esc(s.name)}</b> <span class="pill">${esc(s.tf)}</span><br><small class="${s.on?'up':''}">${s.on?'ON \u2013 sends Telegram alerts':'OFF'}</small></div><button class="b ${s.on?'':'p'}" data-tg="${s.id}">${s.on?'Turn OFF':'Turn ON'}</button><button class="b" data-ed="${s.id}">Edit</button></div></div>`).join('')}
-  <button class="b p" id="nw" style="width:100%;padding:13px">+ New script</button>
-  <div class="card" style="margin-top:12px"><h3>Alert history</h3>${d.alerts.length?d.alerts.map(a=>`<div class="row" style="padding:5px 0;border-bottom:1px solid var(--line)"><span class="${a.side=='long'?'up':'dn'}"><b>${a.side.toUpperCase()}</b></span><b>${esc(a.sym)}</b><small class="grow">${esc(a.script)} \u00b7 ${a.price}</small><small>${tm(a.ts)}</small></div>`).join(''):'<small>None yet</small>'}</div>`;
+  ${d.scripts.map(s=>`<div class="card"><div class="row"><div class="grow"><b>${esc(s.name)}</b> <span class="pill">${esc(s.tf)}</span><br><small class="${s.on?'up':''}">${s.on?'ON – sends Telegram alerts':'OFF'}</small></div><button class="b ${s.on?'':'p'}" data-tg="${s.id}">${s.on?'Turn OFF':'Turn ON'}</button><button class="b" data-ed="${s.id}">Edit</button></div></div>`).join('')}
+  <button class="b p" id="nw" style="width:100%;padding:13px;margin-bottom:12px">+ New script</button>
+  <div class="card"><h3>Alert history</h3>${d.alerts.length?d.alerts.map(a=>`<div class="al"><b class="${a.side=='long'?'up':'dn'}">${a.side.toUpperCase()}</b><b>${esc(a.sym)}</b><small class="grow">${esc(a.script)} · ${a.price}</small><small>${tm(a.ts)}</small></div>`).join(''):'<small>None yet</small>'}</div>`);
   const byId=id=>d.scripts.find(x=>x.id==id);
-  document.querySelectorAll('[data-tg]').forEach(b=>b.onclick=async()=>{const s=byId(b.dataset.tg);try{await post('/api/scripts',{...s,on:!s.on});scripts()}catch(e){$('#rm').textContent=e.message}});
+  document.querySelectorAll('[data-tg]').forEach(b=>b.onclick=async()=>{const s=byId(b.dataset.tg);b.innerHTML=ld();try{await post('/api/scripts',{...s,on:!s.on});scripts()}catch(e){$('#rm').textContent=e.message}});
   document.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>{EDIT=byId(b.dataset.ed);scripts()});
   $('#nw').onclick=()=>{EDIT={...NEW};scripts()};
   $('#cfs').onclick=async()=>{await post('/api/screener/cfg',{every_min:+$('#ev').value||5,ai:$('#aic').checked,universe:$('#un2').checked?'tier2':'tier1',spike:{on:$('#spo').checked,pct:+$('#spp').value||3,mins:+$('#spm').value||5,cooldown:10}});$('#rm').textContent='Saved'};
-  $('#aib').onclick=async()=>{$('#aim').textContent='Writing\u2026';try{await post('/api/scripts/ai',{prompt:$('#aip').value});scripts()}catch(e){$('#aim').textContent=e.message}};
-  $('#run').onclick=async()=>{$('#rm').textContent='Running\u2026';try{const r=await post('/api/screener/run');$('#rm').textContent=r.new.length+' new alert(s)';scripts()}catch(e){$('#rm').textContent=e.message}};
- }catch(e){$('#m').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}}
+  $('#aib').onclick=async()=>{$('#aim').innerHTML=ld();try{await post('/api/scripts/ai',{prompt:$('#aip').value});scripts()}catch(e){$('#aim').textContent=e.message}};
+  $('#run').onclick=async()=>{$('#rm').innerHTML=ld()+' scanning';try{const r=await post('/api/screener/run');$('#rm').textContent=r.new.length+' new alert(s)';scripts()}catch(e){$('#rm').textContent=e.message}};
+ }catch(e){setMain('<div class="card bad">'+esc(e.message)+'</div>')}}
 function editor(s){
- $('#m').innerHTML=`<div class="card"><input id="sn" value="${esc(s.name)}" placeholder="Name"><div class="row"><input id="st" value="${esc(s.tf||'15m')}" placeholder="5m, 15m, 1H, 4H, 1D" autocapitalize="off" autocomplete="off" style="width:140px"><input id="sy" value="BTCUSDT" style="width:130px"><input id="su" value="${esc(s.uni||'')}" placeholder="coins: tier1 / tier2 / all" autocapitalize="off" autocomplete="off" style="width:190px"><button class="b" id="ts">Test</button><button class="b" id="bk">Backtest</button></div><textarea id="sc" spellcheck="false" autocapitalize="off">${esc(s.code)}</textarea><div id="se" class="dim"></div><div class="row"><button class="b p" id="sv">Save</button><button class="b" id="cx">Back</button>${s.id?'<button class="b d" id="dl">Delete</button>':''}</div></div>`;
+ setMain(`<div class="card"><input id="sn" value="${esc(s.name)}" placeholder="Name"><div class="row"><input id="st" value="${esc(s.tf||'15m')}" placeholder="5m, 15m, 1H, 4H, 1D" autocapitalize="off" autocomplete="off" style="width:140px"><input id="sy" value="BTCUSDT" style="width:130px"><input id="su" value="${esc(s.uni||'')}" placeholder="coins: tier1 / tier2 / all" autocapitalize="off" autocomplete="off" style="width:190px"><button class="b" id="ts">Test</button><button class="b" id="bk">Backtest</button></div><textarea id="sc" spellcheck="false" autocapitalize="off">${esc(s.code)}</textarea><div id="se" class="dim"></div><div class="row"><button class="b p" id="sv">Save</button><button class="b" id="cx">Back</button>${s.id?'<button class="b d" id="dl">Delete</button>':''}</div></div>`);
  const body=()=>({id:s.id||undefined,name:$('#sn').value,tf:$('#st').value.trim(),uni:$('#su').value,code:$('#sc').value,on:s.on});
- $('#ts').onclick=async()=>{$('#se').textContent='Testing\u2026';try{const r=await post('/api/scripts/test',{code:$('#sc').value,sym:$('#sy').value.toUpperCase(),tf:$('#st').value});$('#se').innerHTML='<span class="ok">Works.</span> '+r.signals+' signal(s) in last '+r.candles+' candles. '+(r.last.length?'Last: '+r.last.map(x=>x.side+' @'+x.price).join(', '):'')}catch(e){$('#se').innerHTML='<span class="bad">'+esc(e.message)+'</span>'}};
- $('#bk').onclick=async()=>{$('#se').textContent='Backtesting\u2026';try{const r=await post('/api/backtest',{code:$('#sc').value,sym:$('#sy').value.toUpperCase(),tf:$('#st').value,n:500});$('#se').innerHTML='<span class="ok">Backtest</span><br>'+Object.entries(r.stats||{}).map(([k,v])=>'<small>'+esc(k)+': <b>'+esc(typeof v=='number'?+v.toFixed(2):JSON.stringify(v))+'</b></small>').join(' \u00b7 ')+(r.explain?'<br><small>'+esc(String(r.explain).slice(0,400))+'</small>':'')}catch(e){$('#se').innerHTML='<span class="bad">'+esc(e.message)+'</span>'}};
+ $('#ts').onclick=async()=>{$('#se').innerHTML=ld();try{const r=await post('/api/scripts/test',{code:$('#sc').value,sym:$('#sy').value.toUpperCase(),tf:$('#st').value});$('#se').innerHTML='<span class="ok">Works.</span> '+r.signals+' signal(s) in last '+r.candles+' candles. '+(r.last.length?'Last: '+r.last.map(x=>x.side+' @'+x.price).join(', '):'')}catch(e){$('#se').innerHTML='<span class="bad">'+esc(e.message)+'</span>'}};
+ $('#bk').onclick=async()=>{$('#se').innerHTML=ld();try{const r=await post('/api/backtest',{code:$('#sc').value,sym:$('#sy').value.toUpperCase(),tf:$('#st').value,n:500});$('#se').innerHTML='<span class="ok">Backtest</span><br>'+Object.entries(r.stats||{}).map(([k,v])=>'<small>'+esc(k)+': <b>'+esc(typeof v=='number'?+v.toFixed(2):JSON.stringify(v))+'</b></small>').join(' · ')+(r.explain?'<br><small>'+esc(String(r.explain).slice(0,400))+'</small>':'')}catch(e){$('#se').innerHTML='<span class="bad">'+esc(e.message)+'</span>'}};
  $('#sv').onclick=async()=>{try{await post('/api/scripts',body());EDIT=null;scripts()}catch(e){$('#se').innerHTML='<span class="bad">'+esc(e.message)+'</span>'}};
  $('#cx').onclick=()=>{EDIT=null;scripts()};
  if($('#dl'))$('#dl').onclick=async()=>{if(confirm('Delete this script?')){await api('/api/scripts?id='+s.id,{method:'DELETE'});EDIT=null;scripts()}}}
 
 /* ---------------- Settings ---------------- */
 async function settings(){
- $('#m').innerHTML='<div id="s-ai"></div><div id="s-wl"></div><div id="s-https"></div><div id="s-tg"></div><div id="s-pw"></div><div id="s-h"></div>';
+ setMain('<div id="s-ai">'+skRows(2)+'</div><div id="s-wl"></div><div id="s-https"></div><div id="s-tg"></div><div id="s-pw"></div><div id="s-h"></div>');
  aiKeys();wl();hs();tg();pw();health();TIMER=setInterval(health,5000)}
 const note=(id,t,ok)=>{const e=$('#'+id);if(e){e.className=ok?'ok':'bad';e.textContent=t}};
 async function aiKeys(){
  try{const d=await api('/api/keys');
   $('#s-ai').innerHTML=`<div class="card"><h3>AI keys</h3><small>Paste any key: Gemini, Claude, ChatGPT, OpenRouter, Groq. The provider and a working model are found automatically.</small>
-  ${d.keys.map(k=>`<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line)"><div class="grow"><b>${esc(k.name)}</b> <span class="pill">${esc(k.provider||'')}</span> <span class="pill ${k.role=='chat'?'t1':''}">${k.role=='chat'?'main':k.role}</span><br><small>${esc(k.masked)}${k.model?' \u00b7 '+esc(k.model):''}</small><div id="kt${k.id}" class="dim"></div></div><button class="b" data-kt="${k.id}">Test</button><button class="b d" data-kd="${k.id}">Delete</button></div>`).join('')||'<div class="dim" style="margin-top:8px">No key yet.</div>'}
+  ${d.keys.map(k=>`<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line)"><div class="grow"><b>${esc(k.name)}</b> <span class="pill">${esc(k.provider||'')}</span> <span class="pill ${k.role=='chat'?'t1':''}">${k.role=='chat'?'main':k.role}</span><br><small>${esc(k.masked)}${k.model?' · '+esc(k.model):''}</small><div id="kt${k.id}" class="dim"></div></div><button class="b" data-kt="${k.id}">Test</button><button class="b d" data-kd="${k.id}">Delete</button></div>`).join('')||'<div class="dim" style="margin-top:8px">No key yet.</div>'}
   <input id="kn" placeholder="Name (e.g. Claude main)"><input id="kw" placeholder="What this AI does (optional), e.g. writes my scripts"><input id="kk" placeholder="API key" autocomplete="off" autocapitalize="off" spellcheck="false"><input id="km" placeholder="Model (optional, leave empty = automatic)">
   <select id="kp"><option value="">Provider: automatic</option><option value="gemini">Gemini</option><option value="claude">Claude</option><option value="openai">ChatGPT</option><option value="openrouter">OpenRouter</option><option value="groq">Groq</option><option value="deepseek">DeepSeek</option><option value="custom">Other company (OpenAI-compatible API)</option></select><input id="kb" placeholder="Only for Other: base URL, e.g. https://api.example.com/v1">
   <select id="kr"><option value="chat">Main chat (used first)</option><option value="backup">Backup (used if others fail)</option><option value="scripts">Writes my scripts</option><option value="alerts">Alert notes</option><option value="voice">Voice typing</option><option value="off">Off</option></select>
   <button class="b p" id="ks">Save key</button> <span id="kx"></span></div>`;
-  document.querySelectorAll('[data-kt]').forEach(b=>b.onclick=async()=>{const o=$('#kt'+b.dataset.kt);o.textContent='Testing\u2026';try{const r=await post('/api/keys/test',{id:+b.dataset.kt});o.className=r.ok?'ok':'bad';o.textContent=r.detail}catch(e){o.className='bad';o.textContent=e.message}});
+  document.querySelectorAll('[data-kt]').forEach(b=>b.onclick=async()=>{const o=$('#kt'+b.dataset.kt);o.innerHTML=ld();try{const r=await post('/api/keys/test',{id:+b.dataset.kt});o.className=r.ok?'ok':'bad';o.textContent=r.detail}catch(e){o.className='bad';o.textContent=e.message}});
   document.querySelectorAll('[data-kd]').forEach(b=>b.onclick=async()=>{if(confirm('Delete this key?')){await api('/api/keys?id='+b.dataset.kd,{method:'DELETE'});aiKeys()}});
   $('#ks').onclick=async()=>{try{await post('/api/keys',{name:$('#kn').value,key:$('#kk').value,model:$('#km').value,provider:$('#kp').value,base:$('#kb').value,work:$('#kw').value,role:$('#kr').value});aiKeys()}catch(e){note('kx',e.message,0)}};
  }catch(e){$('#s-ai').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}}
 async function wl(){
  try{const d=await api('/api/watchlist');let mine=d.coins.filter(c=>!d.fixed.includes(c));
-  const draw=()=>{$('#s-wl').innerHTML=`<div class="card"><h3>Watchlist (max ${d.max})</h3><small>Full data (order flow, liquidations) is collected only for these coins. Fixed: ${d.fixed.map(esc).join(', ')}. Saving restarts the server for a few seconds.</small><div style="margin:8px 0">${mine.map((c,i)=>`<span class="pill">${esc(c)} <a data-rm="${i}" style="cursor:pointer">\u2715</a></span> `).join('')||'<small>No extra coins yet.</small>'}</div><div class="row"><input id="wc" class="grow" placeholder="Coin, e.g. PEPE" autocapitalize="characters"><button class="b" id="wa">Add</button><button class="b p" id="ws">Save</button></div><div id="wx"></div></div>`;
+  const draw=()=>{$('#s-wl').innerHTML=`<div class="card"><h3>Watchlist (max ${d.max})</h3><small>Full data (order flow, liquidations) is collected only for these coins. Fixed: ${d.fixed.map(esc).join(', ')}. Saving restarts the server for a few seconds.</small><div style="margin:8px 0">${mine.map((c,i)=>`<span class="pill">${esc(c)} <a data-rm="${i}" style="cursor:pointer">✕</a></span> `).join('')||'<small>No extra coins yet.</small>'}</div><div class="row"><input id="wc" class="grow" placeholder="Coin, e.g. PEPE" autocapitalize="characters"><button class="b" id="wa">Add</button><button class="b p" id="ws">Save</button></div><div id="wx"></div></div>`;
    document.querySelectorAll('[data-rm]').forEach(a=>a.onclick=()=>{mine.splice(+a.dataset.rm,1);draw()});
    $('#wa').onclick=()=>{const v=$('#wc').value.toUpperCase().replace(/[^A-Z0-9]/g,'').replace('USDT','');if(!v)return;if(d.fixed.length+mine.length>=d.max){note('wx','Limit reached ('+d.max+')',0);return}if(!mine.includes(v)&&!d.fixed.includes(v))mine.push(v);draw()};
    $('#ws').onclick=async()=>{try{await post('/api/watchlist',{coins:mine});note('wx','Saved. Server is restarting, reload in 10 seconds.',1)}catch(e){note('wx',e.message,0)}}};
@@ -193,7 +316,7 @@ async function hs(){
   $('#s-https').innerHTML=`<div class="card"><h3>HTTPS link (free, for the app)</h3><small>1) duckdns.org: sign in, create a name, copy the token. 2) AWS security group: open TCP port ${d.port}. 3) Paste both here and press Start. Then open the link below and use Chrome menu > Install app.</small>
   <input id="hd1" placeholder="yourname.duckdns.org" value="${esc(d.domain)}" autocapitalize="off" autocomplete="off"><input id="hd2" placeholder="${d.has_token?'Token saved (paste again only to change)':'DuckDNS token'}" autocomplete="off" autocapitalize="off">
   <div class="row"><button class="b p" id="hgo">Start</button>${d.on?'<button class="b" id="hoff">Stop</button>':''}<button class="b" id="hre">Refresh</button></div>
-  <div id="hx" class="dim">${d.on?(d.running?'<span class="ok">Running</span>':'<span class="bad">Not running yet</span>'):'Off'}${d.url?'<br><a href="'+esc(d.url)+'" style="color:#9db6ff">'+esc(d.url)+'</a>':''}${d.error?'<br><span class="bad">'+esc(d.error)+'</span>':''}${d.on&&!d.root?'<br><small>Not running as root: that is fine, port '+d.port+' needs no root.</small>':''}</div>
+  <div id="hx" class="dim">${d.on?(d.running?'<span class="ok">Running</span>':'<span class="bad">Not running yet</span>'):'Off'}${d.url?'<br><a href="'+esc(d.url)+'" style="color:#1D5F8F">'+esc(d.url)+'</a>':''}${d.error?'<br><span class="bad">'+esc(d.error)+'</span>':''}${d.on&&!d.root?'<br><small>Not running as root: that is fine, port '+d.port+' needs no root.</small>':''}</div>
   ${d.log?'<pre style="white-space:pre-wrap;font-size:11px;opacity:.8;max-height:160px;overflow:auto">'+esc(d.log)+'</pre>':''}</div>`;
   $('#hgo').onclick=async()=>{try{await post('/api/https',{domain:$('#hd1').value,token:$('#hd2').value});note('hx','Starting (first time it downloads Caddy and gets the certificate, 1-2 minutes). Press Refresh.',1)}catch(e){note('hx',e.message,0)}};
   $('#hre').onclick=hs;if($('#hoff'))$('#hoff').onclick=async()=>{await post('/api/https',{off:1});hs()}
@@ -215,7 +338,7 @@ async function health(){
   <div class="card"><h3>Data feeds</h3><table><tr><th>feed<th>state<th>age<th>err</tr>${feeds.map(([k,v])=>{const ok=v.age_s!=null&&v.age_s<(v.max_age_s||(v.kind=='rest'?400:30));return `<tr><td>${esc(k)}<td class="${ok?'up':'dn'}">${ok?'OK':'STALE'}<td>${age(v.age_s)}<td class="dim">${v.errors||0}${v.last_err?' '+esc(String(v.last_err).slice(0,40)):''}</tr>`}).join('')}</table></div>`;
  }catch(e){$('#s-h').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}}
 
+drawerPaint();
 (async()=>{try{await api('/api/ping');await api('/api/health');show('home')}catch(e){}})();
-tabs();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 </script></body></html>
