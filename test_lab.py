@@ -156,4 +156,10 @@ fl = open("lab_results/t_fail.md").read()
 assert "FAILED" not in fl and ("FAILURE test" in fl or "No universe" in fl), fl[:3000]
 print(fl[:1800])
 print("OK   fail report")
+job.update(name="t_renko", report="renko")
+json.dump(job, open("job11.json", "w"))
+LAB.main("job11.json")
+rr = open("lab_results/t_renko.md").read()
+assert "FAILED" not in rr, rr[:3000]
+print("OK   renko report (empty universe on fake data)")
 print("ALL LAB TESTS PASSED (fake data only)")

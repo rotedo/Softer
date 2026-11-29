@@ -1,1 +1,1 @@
-{"name": "fail5m", "mode": "multi", "report": "fail", "tf_bars": 1, "days": 45, "end": "2026-11-26", "his_days": 45, "his": ["O", "VELVET", "ONE", "FET", "BIGTIME", "CFG", "INIT", "HAEDAL", "BLUR", "BULLA", "EVAA", "MMT", "PORTAL", "LISTA", "ICNT"]}
+{"name": "renko5m", "mode": "multi", "report": "renko", "tf_bars": 1, "days": 60, "end": "2026-11-26", "his_days": 45, "his": ["O", "VELVET", "ONE", "FET", "BIGTIME", "CFG", "INIT", "HAEDAL", "BLUR", "BULLA", "EVAA", "MMT", "PORTAL", "LISTA", "ICNT"]}

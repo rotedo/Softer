@@ -27,7 +27,7 @@ def agg15(c5):
         if cur is None or cur["_b"] != b:
             if cur and n == K:
                 out.append(cur)
-            cur, n = {"_b": b, "t": b * 300000 * K, "o": x["o"], "h": x["h"], "l": x["l"], "c": x["c"], "v": x["v"], "q": x["q"], "tb": x.get("tb"), "n": x.get("n"), "oi": x.get("oi")}, 0
+            cur, n = {"_b": b, "t": b * 300000 * K, "o": x["o"], "h": x["h"], "l": x["l"], "c": x["c"], "v": x["v"], "q": x["q"], "tb": x.get("tb"), "n": x.get("n"), "oi": x.get("oi"), "fr": x.get("fr")}, 0
         else:
             cur["h"], cur["l"], cur["c"] = max(cur["h"], x["h"]), min(cur["l"], x["l"]), x["c"]
             cur["v"] += x["v"]
@@ -38,6 +38,8 @@ def agg15(c5):
                 cur["n"] = (cur["n"] or 0) + x["n"]
             if x.get("oi") is not None:
                 cur["oi"] = x["oi"]
+            if x.get("fr") is not None:
+                cur["fr"] = x["fr"]
         n += 1
     if cur and n == K:
         out.append(cur)
@@ -552,4 +554,110 @@ def run_fail(his, uni, folds, notes):
             p = [x[0] * 100 - 0.4 for x in res]
             w = [x for x in p if x > 0]; l = [x for x in p if x <= 0]
             L.append(f"{names_r[r][:47]:47} {f}  | {len(p):4} {100 * len(w) / len(p):4.0f} {sum(p) / len(p):+5.2f} {(sum(w) / len(w) if w else 0):+6.1f} {(sum(l) / len(l) if l else 0):+6.1f} {sum(p) / len(p) * 20:+7.1f}  | {100 * sum(1 for x in res if x[1] <= 12 and x[0] < 0) / len(p):4.0f}")
+    return "\n".join(L)
+
+
+def run_renko(his, uni, folds, notes):
+    """User's simple plan: enter at the alert candle close, NO stop-loss, NO take-profit. Exit when 2 Renko bricks form against the trade (5-min closes), optionally also on a 'reversal alert' (high funding / open interest falling / sellers dominating). Fixed Rs1000 margin per alert, leverage 1/3/5/10x."""
+    if not uni:
+        return "No universe coins loaded in A/B."
+    evG = {f: [e for s, c in uni.items() if folds[s] == f for e in build(s, c)] for f in "AB"}
+    allc = {**his, **uni}
+    days = max(len(c) for c in uni.values()) / BPD
+    names = sorted({t for e in evG["A"] + evG["B"] for t in e["trig"]})
+    cb = COMBOS[0]
+
+    def fut(e):
+        seg = allc[e["sym"]][e["i"] + 1:e["i"] + BPD + 1]
+        return None if len(seg) < BPD else (max(x["h"] for x in seg) / allc[e["sym"]][e["i"]]["c"] - 1) * 100
+
+    def rate(pk):
+        v = [fut(e) for e in pk if fut(e) is not None]
+        return (len(v), 100 * sum(f >= 10 for f in v) / len(v)) if v else (0, 0)
+    best, bw = None, -1
+    for tn in names:
+        for v in VOLS:
+            for la in LATES:
+                s = (tn, v, la, cb)
+                a, b = rate(pick(evG["A"], s)), rate(pick(evG["B"], s))
+                if a[0] >= 20 and b[0] >= 20 and min(a[1], b[1]) > bw:
+                    best, bw = s, min(a[1], b[1])
+    L = ["RENKO-EXIT test (5-min). No stop-loss, no take-profit. Entry = close of the alert candle. Exit = 2 Renko bricks against us (closes of 5-min candles), max hold 3 days.", "; ".join(notes[-1:])]
+    if not best:
+        return "\n".join(L + ["No alert setting with >=20 alerts in A and B."])
+    ev = {f: pick(evG[f], best) for f in "AB"}
+    L.append(f"alerts = {best[0]} vol>={best[1]} late<={best[2]}: A {len(ev['A'])}, B {len(ev['B'])} alerts in {days:.0f} days (~{(len(ev['A']) + len(ev['B'])) / days * 2:.1f}/day over all coins)")
+    rk = {}
+
+    def rstreak(sym, pct):
+        if (sym, pct) not in rk:
+            rk[(sym, pct)] = renko([x["c"] for x in allc[sym]], pct)
+        return rk[(sym, pct)]
+    FR, OIDROP, SELL = 0.0005, 0.05, 0.35
+    nfr = [0, 0]
+
+    def trade_(e, pct, use):
+        c = allc[e["sym"]]; i = e["i"]; en = c[i]["c"]; st_ = rstreak(e["sym"], pct)
+        oipk = c[i].get("oi") or 0; low = en; sellrun = 0; why = "renko"
+        end = min(i + 3 * BPD, len(c) - 1)
+        for j in range(i + 1, end + 1):
+            y = c[j]; low = min(low, y["l"]); ex = None
+            if st_[j] <= -2:
+                ex, why = y["c"], "renko"
+            elif "F" in use and y.get("fr") is not None and y["fr"] >= FR:
+                ex, why = y["c"], "funding"
+            elif "O" in use and y.get("oi"):
+                oipk = max(oipk, y["oi"])
+                if oipk and y["oi"] <= oipk * (1 - OIDROP):
+                    ex, why = y["c"], "OI"
+            if ex is None and "S" in use:
+                sellrun = sellrun + 1 if (y["c"] < y["o"] and y.get("tb") is not None and y["v"] and y["tb"] / y["v"] < SELL) else 0
+                if sellrun >= 3:
+                    ex, why = y["c"], "sellers"
+            if ex is not None:
+                return ex / en - 1, low / en - 1, j - i, why, j
+        y = c[end]
+        return y["c"] / en - 1, low / en - 1, end - i, "time", end
+
+    def money(r, lo, lev, hold):
+        if lo <= -(1 / lev) * 0.95:
+            return -100.0, 1
+        f = FUND * lev * 100 * hold * K * 5 / 480
+        return r * lev * 100 - 0.4 * lev - f, 0
+    variants = [("Renko 2% brick only", .02, ""), ("Renko 1% brick only", .01, ""), ("2% + high-funding alert", .02, "F"), ("2% + OI-falling alert", .02, "O"), ("2% + sellers-dominate alert", .02, "S"), ("2% + all 3 alerts", .02, "FOS")]
+    L += ["", "Result per alert, margin Rs1000 each (all alerts traded, no concurrency limit). pnl% = % of margin. LIQ = hit liquidation (-100%) because there is no stop.",
+          "plan                         grp lev |   n  win%  avg pnl%  avgWin%  avgLoss%  LIQ  | Rs total  avg hold | worst%"]
+    store = {}
+    for nm, pct, use in variants:
+        for f in "AB":
+            tr = [trade_(e, pct, use) for e in ev[f]]
+            store[(nm, f)] = tr
+            for lev in (1, 3, 5, 10):
+                if lev not in (3, 5) and nm not in ("Renko 2% brick only",):
+                    continue
+                m = [money(t[0], t[1], lev, t[2]) for t in tr]
+                p = [x[0] for x in m]; w = [x for x in p if x > 0]; l = [x for x in p if x <= 0]
+                L.append(f"{nm:28} {f}   {lev:2}x | {len(p):4} {100 * len(w) / len(p):4.0f} {sum(p) / len(p):+8.1f} {(sum(w) / len(w) if w else 0):+8.1f} {(sum(l) / len(l) if l else 0):+8.1f} {sum(x[1] for x in m):4} | {sum(p) * 10:+8.0f} {sum(t[2] for t in tr) / len(tr) * 5 * K / 60:5.1f}h | {min(p):+6.0f}")
+    L += ["", "WHY EXITS HAPPENED (2% + all 3 alerts, counts):"]
+    for f in "AB":
+        cnt = {}
+        for t in store[("2% + all 3 alerts", f)]:
+            cnt[t[3]] = cnt.get(t[3], 0) + 1
+        L.append(f"  {f}: {cnt}")
+    fr_cov = sum(1 for f in "AB" for e in ev[f] if allc[e["sym"]][e["i"]].get("fr") is not None)
+    L.append(f"funding data known at alert time for {fr_cov} of {len(ev['A']) + len(ev['B'])} alerts (Binance publishes the month's funding only after the month ends, so late-Nov trades have no funding alert).")
+    # one trade at a time, Rs1000 start, compounding, 5x
+    L += ["", "ONE TRADE AT A TIME (capital Rs1000, whole capital as margin, compounding; alerts during an open trade skipped; plan = Renko 2% only). Both groups pooled by time."]
+    for lev in (1, 3, 5):
+        al = sorted([(e["t"], t) for f in "AB" for e, t in zip(ev[f], store[("Renko 2% brick only", f)])], key=lambda z: z[0])
+        cap, busy, n, w, liq, peak, dd = 1000.0, -1, 0, 0, 0, 1000.0, 0.0
+        for t0, t in al:
+            if t0 <= busy:
+                continue
+            pnl, lq = money(t[0], t[1], lev, t[2])
+            cap *= max(0.0, 1 + pnl / 100)
+            busy = t0 + t[2] * 300000 * K
+            n += 1; w += pnl > 0; liq += lq
+            peak = max(peak, cap); dd = max(dd, 1 - cap / peak)
+        L.append(f"  {lev}x: {n} trades, win {100 * w / max(n, 1):.0f}%, liquidations {liq}, Rs1000 -> Rs{cap:,.0f}, worst drawdown {dd * 100:.0f}%")
     return "\n".join(L)

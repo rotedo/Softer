@@ -356,6 +356,8 @@ def swing(job, multi=False):
             if len(rows) > 400:
                 uni[s] = AG(rows)
     notes.append(f"universe coins with data: {len(uni)} (download {time.time() - T0:.0f}s)")
+    if multi and job.get("report") == "renko":
+        return MU.run_renko(his, uni, folds, notes)
     if multi and job.get("report") == "fail":
         return MU.run_fail(his, uni, folds, notes)
     if multi and job.get("report") == "useful":
