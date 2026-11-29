@@ -37,3 +37,8 @@ Run real data: write lab/job.json (dict or LIST) -> push -> GitHub Action .githu
 3. Get his 2-chart verdict + his trade list; maybe add Hindi reasons ("कारण:") per signal.
 4. Optional: lab/templates for self-run jobs; /pump "Lab" tab (needs GitHub token entered by him in the app, never given to Claude).
 5. Frozen C+D test only when a rule validates on B; user phrase "फाइनल चलाओ". Then Live ON in Live tab for watch-only forward test.
+
+## UPDATE 6 (2026-11-29 08:00 IST) — his manual check of the 5 NOT-pump alerts (HANA, ESPORTS, SEI, GWEI, POWER)
+- He traded them by hand at the alert time (entry at signal, SL + target set, trailing SL; exits mostly mid-way or a bit under the top; ONE SL (4%) in 5; also caught REVERSALS = shorts on most). With Rs102 per trade at 10x he got +Rs670 total => scaled to Rs400 ~ +Rs2,630 (linear; only 5 trades, 10x liquidates at ~-10%). Needed ~13% avg price move per trade while my 48h tops after the alert were only +1..+10% => his profit includes reversal shorts + discretion.
+- CAVEAT: I had told him which alerts were "pump" and which "not pump" before he checked => possible bias. Do a BLIND test: give him ~10 mixed alerts (no labels, time only), he reports entry/SL/exit, compute with Rs400.
+- Proposed new alert-quality metric (ask him to confirm): an alert is USEFUL if within 24h price moves >= +10% up OR a reversal gives >= 10% down (he trades both), not only +30% pumps. Re-measure precision/alerts-per-day with this; shorts/reversals may need a separate "dump/reversal" alert (he mentioned "5 pump 5 dump").
