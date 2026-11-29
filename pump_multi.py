@@ -661,3 +661,187 @@ def run_renko(his, uni, folds, notes):
             peak = max(peak, cap); dd = max(dd, 1 - cap / peak)
         L.append(f"  {lev}x: {n} trades, win {100 * w / max(n, 1):.0f}%, liquidations {liq}, Rs1000 -> Rs{cap:,.0f}, worst drawdown {dd * 100:.0f}%")
     return "\n".join(L)
+
+
+def run_filter(his, uni, folds, notes):
+    """User question: WHY are most alerts fake, can they be filtered, and what would Rs1000 margin at 1x/5x/10x (no SL, no TP) have done? Features use ONLY data known at the alert time.
+    Rules are learned on group A, checked unchanged on group B. C/D untouched. Also reports: biggest up-move, biggest opposite move, big-move recall, alerts/day."""
+    from collections import deque
+    if not uni:
+        return "No universe coins loaded in A/B."
+    allc = {**his, **uni}
+    days = max(len(c) for c in uni.values()) / BPD
+    evG = {f: [e for s, c in uni.items() if folds[s] == f for e in build(s, c)] for f in "AB"}
+    TRG = ("renko2pct_2up", "renko1pct_2up", "kagi4pct_yang")
+
+    def base(evs):
+        out, last = [], {}
+        for e in sorted(evs, key=lambda z: z["t"]):
+            if not any(t in e["trig"] for t in TRG) or e["volx"] < 3 or e["late"] > 50 or e["i"] - last.get(e["sym"], -10 ** 9) <= BPD:
+                continue
+            c = allc[e["sym"]]
+            if e["i"] + BPD >= len(c) or e["i"] < 7 * BPD:
+                continue
+            last[e["sym"]] = e["i"]
+            en, seg = c[e["i"]]["c"], c[e["i"] + 1:e["i"] + BPD + 1]
+            e["up"], e["dn"], e["cl"] = (max(x["h"] for x in seg) / en - 1) * 100, (min(x["l"] for x in seg) / en - 1) * 100, (c[e["i"] + BPD]["c"] / en - 1) * 100
+            out.append(e)
+        return out
+    P = {f: base(evG[f]) for f in "AB"}
+    allp = sorted(P["A"] + P["B"], key=lambda z: z["t"])
+    if len(P["A"]) < 40 or len(P["B"]) < 20:
+        return f"Too few base alerts (A {len(P['A'])}, B {len(P['B'])})."
+    # features known at alert time
+    ts = [e["t"] for e in allp]
+    for k, e in enumerate(allp):
+        c = allc[e["sym"]]; i = e["i"]; x = c[i]
+        rng = (x["h"] - x["l"]) or 1e-12
+        h24 = max(y["h"] for y in c[i - BPD:i])
+        prior = c[i - 7 * BPD:i - BPD]
+        qd = sum(y["q"] for y in prior) / (len(prior) / BPD)
+        q24 = sum(y["q"] for y in c[i - BPD:i + 1])
+        hr1 = c[i - 12:i + 1]
+        e["F"] = {"volx (volume spike)": e["volx"], "late% (already up from 24h low)": e["late"], "body% of alert candle": (x["c"] / x["o"] - 1) * 100,
+                  "upper wick share": (x["h"] - x["c"]) / rng, "close vs 24h high %": (x["c"] / h24 - 1) * 100, "1h move %": (x["c"] / c[i - 12]["c"] - 1) * 100,
+                  "6h move %": (x["c"] / c[i - 72]["c"] - 1) * 100, "avg daily volume (liquidity)": qd, "24h volume / 6-day avg": q24 / qd if qd else None,
+                  "1h range% (volatility)": (max(y["h"] for y in hr1) / min(y["l"] for y in hr1) - 1) * 100,
+                  "alerts same coin last 7d": sum(1 for z in allp[:k] if z["sym"] == e["sym"] and e["t"] - z["t"] <= 7 * 86400000),
+                  "alerts all coins last 1h": sum(1 for z in allp[max(0, k - 60):k] if e["t"] - z["t"] <= 3600000)}
+    u10 = lambda s: 100 * sum(e["up"] >= 10 for e in s) / len(s) if s else 0.0
+    bA, bB = u10(P["A"]), u10(P["B"])
+    L = ["FILTER test (5-min charts, no SL/TP). Base alerts = Renko/Kagi trigger + volume>=3x + late<=50% (1 per coin per day). Useful = +10% within 24h after alert.",
+         "; ".join(notes[-1:]), f"{days:.0f} days. Base: A {len(P['A'])} alerts ({bA:.0f}% useful), B {len(P['B'])} alerts ({bB:.0f}% useful); ~{(len(P['A']) + len(P['B'])) / days * 2:.0f} alerts/day over all coins.",
+         "", "WHY FAKE? Which alert features separate real from fake. Rule is picked on A (best of 4 cut-offs, >=25 alerts), then checked on B with the SAME cut-off. lift = useful% with rule minus base.",
+         "feature                          rule from A   |  A: n  useful%  lift |  B: n  useful%  lift | holds in both?"]
+    rules = {}
+    for nm in allp[0]["F"]:
+        vals = sorted(e["F"][nm] for e in P["A"] if e["F"][nm] is not None)
+        if len(vals) < 40:
+            continue
+        best = None
+        for q in (vals[len(vals) // 3], vals[2 * len(vals) // 3]):
+            for d in ("<=", ">="):
+                sel = [e for e in P["A"] if e["F"][nm] is not None and (e["F"][nm] <= q if d == "<=" else e["F"][nm] >= q)]
+                if len(sel) >= 25 and (best is None or u10(sel) - bA > best[0]):
+                    best = (u10(sel) - bA, d, q)
+        if best:
+            rules[nm] = best
+
+    def ok(e, nm):
+        v = e["F"][nm]
+        return v is not None and (v <= rules[nm][2] if rules[nm][1] == "<=" else v >= rules[nm][2])
+    cons = []
+    for nm in sorted(rules, key=lambda n: -rules[n][0]):
+        sa, sb = [e for e in P["A"] if ok(e, nm)], [e for e in P["B"] if ok(e, nm)]
+        lb = u10(sb) - bB if sb else -99
+        h = lb > 0 and len(sb) >= 15
+        if h:
+            cons.append(nm)
+        L.append(f"{nm:32} {rules[nm][1]}{rules[nm][2]:<10.4g} | {len(sa):4} {u10(sa):6.0f}% {rules[nm][0]:+5.0f} | {len(sb):4} {u10(sb):6.0f}% {lb:+5.0f} | {'YES' if h else 'no'}")
+    top = cons[:3]
+    if not top:
+        return "\n".join(L + ["", "NO feature holds in both A and B => no honest filter found from these features."])
+    L += ["", "Chosen filters (features that hold in both, best A lift first; B only used to drop features whose direction flipped): " + " ; ".join(f"{n} {rules[n][1]}{rules[n][2]:.4g}" for n in top)]
+    A = P["A"]
+    mu, sd = {}, {}
+    for nm in top:
+        v = [e["F"][nm] for e in A if e["F"][nm] is not None]
+        mu[nm] = st.mean(v); sd[nm] = st.pstdev(v) or 1.0
+
+    def score(e):
+        return sum((1 if rules[n][1] == ">=" else -1) * ((e["F"][n] if e["F"][n] is not None else mu[n]) - mu[n]) / sd[n] for n in top)
+
+    def andf(s, m):
+        return [e for e in s if all(ok(e, n) for n in top[:m])]
+
+    def cap(s, k):
+        byd = {}
+        for e in s:
+            byd.setdefault((e["t"] + 19800000) // 86400000, []).append(e)
+        return [e for d in byd.values() for e in sorted(d, key=score, reverse=True)[:k]]
+    V = [("no filter", lambda s: s), (f"filter {len(top[:1])} feature", lambda s: andf(s, 1))]
+    if len(top) >= 2:
+        V.append(("filter 2 features", lambda s: andf(s, 2)))
+    if len(top) >= 3:
+        V.append(("filter 3 features", lambda s: andf(s, 3)))
+    V += [("best-1 per day (score)", lambda s: cap(s, 1)), ("best-2 per day (score)", lambda s: cap(s, 2)), (f"filter {len(top)} + best-1/day", lambda s: cap(andf(s, len(top)), 1))]
+    # big-move episodes (+30% within 24h) per coin, for recall
+    ep = {}
+    for sym, c in uni.items():
+        n = len(c); fm = [0.0] * n; dq = deque()
+        for j in range(n - 1, -1, -1):
+            while dq and dq[-1][1] <= c[j]["h"]:
+                dq.pop()
+            dq.append((j, c[j]["h"]))
+            while dq[0][0] > j + BPD:
+                dq.popleft()
+            fm[j] = dq[0][1] if len(dq) else 0
+        i, o = 100, []
+        while i < n - BPD:
+            if fm[i + 1 if i + 1 < n else i] / c[i]["c"] >= 1.30:
+                seg = c[i + 1:i + BPD + 1]
+                pk = i + 1 + max(range(len(seg)), key=lambda q: seg[q]["h"])
+                o.append((i, pk, c[pk]["h"]))
+                i = pk + 1
+            else:
+                i += 6
+        ep[sym] = o
+
+    def recall(sel, f):
+        tot = hit = 0; left = []
+        for sym, o in ep.items():
+            if folds[sym] != f:
+                continue
+            c = allc[sym]
+            for (s0, pk, hi) in o:
+                tot += 1
+                js = [e["i"] for e in sel if e["sym"] == sym and s0 - 12 <= e["i"] <= pk and hi / c[e["i"]]["c"] - 1 >= 0.15]
+                if js:
+                    hit += 1; left.append((hi / c[min(js)]["c"] - 1) * 100)
+        return hit, tot, (st.mean(left) if left else 0)
+
+    def money(r, lo, lev, hold):
+        if lo <= -(1 / lev) * 0.95:
+            return -100.0, 1
+        return r * lev * 100 - 0.4 * lev - FUND * lev * 100 * hold * K * 5 / 480, 0
+    rk = {}
+
+    def renko_exit(e):
+        c = allc[e["sym"]]; i = e["i"]; en = c[i]["c"]
+        if e["sym"] not in rk:
+            rk[e["sym"]] = renko([x["c"] for x in c], .02)
+        s_ = rk[e["sym"]]; low = en; end = min(i + 3 * BPD, len(c) - 1)
+        for j in range(i + 1, end + 1):
+            low = min(low, c[j]["l"])
+            if s_[j] <= -2:
+                return c[j]["c"] / en - 1, low / en - 1, j - i
+        return c[end]["c"] / en - 1, low / en - 1, end - i
+    med = lambda v: sorted(v)[len(v) // 2]
+    L += ["", "QUALITY per variant (group A = where rules were learned, B = unseen). up = best price within 24h after alert vs alert price; opp = worst price within 24h (the opposite move). est/day over ALL coins (x2); best-N/day is per group so ~2x that on the whole market.",
+          "variant                     grp |   n  est/day | +10%  +20%  +30% | avg up  med up  MAX up | avg opp  MAX opp  opp>=10% | big moves caught (+30%/24h) avg left"]
+    store = {}
+    for nm, fn in V:
+        for f in "AB":
+            s = fn(P[f]); store[(nm, f)] = s
+            if not s:
+                L.append(f"{nm:27} {f}   |   0"); continue
+            h, t, lf = recall(s, f)
+            L.append(f"{nm:27} {f}   | {len(s):3} {len(s) / days * 2:6.1f}  | {u10(s):3.0f}% {100 * sum(e['up'] >= 20 for e in s) / len(s):4.0f}% {100 * sum(e['up'] >= 30 for e in s) / len(s):4.0f}% | {st.mean(e['up'] for e in s):+6.1f} {med([e['up'] for e in s]):+7.1f} {max(e['up'] for e in s):+7.0f} | {st.mean(e['dn'] for e in s):+6.1f} {min(e['dn'] for e in s):+8.0f} {100 * sum(e['dn'] <= -10 for e in s) / len(s):6.0f}%  | {h}/{t}  {lf:+.0f}%")
+    L += ["", "MONEY, margin Rs1000 per alert, ALL alerts traded, NO stop-loss, NO take-profit. Rs total = sum over all alerts. LIQ = liquidated (move against >= ~95%/lev) = -100% of margin. Cost 0.4% of position + funding included.",
+          "EXIT-A: hold 24h then close.   EXIT-B: your plan, exit when 2 Renko(2%) bricks go against (5-min closes), max 3 days.",
+          "variant                     grp |  n | EXIT-A  1x: Rs  win% | 5x: Rs  LIQ | 10x: Rs  LIQ || EXIT-B  1x: Rs | 5x: Rs  LIQ | 10x: Rs  LIQ"]
+    for nm, _ in V:
+        for f in "AB":
+            s = store.get((nm, f))
+            if not s:
+                continue
+            ra = [(e["cl"] / 100, e["dn"] / 100, BPD) for e in s]; rb = [renko_exit(e) for e in s]
+            cells = []
+            for tr in (ra, rb):
+                for lev in (1, 5, 10):
+                    m = [money(t[0], t[1], lev, t[2]) for t in tr]
+                    cells.append((sum(x[0] for x in m) * 10, sum(x[1] for x in m), 100 * sum(x[0] > 0 for x in m) / len(m)))
+            a, b = cells[:3], cells[3:]
+            L.append(f"{nm:27} {f}   | {len(s):3} | {a[0][0]:+8.0f} {a[0][2]:4.0f}% | {a[1][0]:+8.0f} {a[1][1]:3} | {a[2][0]:+8.0f} {a[2][1]:3} || {b[0][0]:+8.0f} | {b[1][0]:+8.0f} {b[1][1]:3} | {b[2][0]:+8.0f} {b[2][1]:3}")
+    L += ["", "NOTE: 'est/day' counts only the ~242 coins of groups A+B (x2 = whole market). Group C/D untouched. Rules were picked on A and only the direction-check used B, so B is a mild (not perfect) test; the real final check is C+D."]
+    return "\n".join(L)

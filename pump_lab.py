@@ -358,6 +358,8 @@ def swing(job, multi=False):
     notes.append(f"universe coins with data: {len(uni)} (download {time.time() - T0:.0f}s)")
     if multi and job.get("report") == "renko":
         return MU.run_renko(his, uni, folds, notes)
+    if multi and job.get("report") == "filter":
+        return MU.run_filter(his, uni, folds, notes)
     if multi and job.get("report") == "fail":
         return MU.run_fail(his, uni, folds, notes)
     if multi and job.get("report") == "useful":
