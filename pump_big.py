@@ -183,22 +183,26 @@ def run_big(his, uni, folds, notes):
     if not rows:
         return "\n".join(L + ["No setting with >=5 alerts in both A and B."])
     best = rows[0][1]
-    L += ["", f"2) YOUR OWN PUMP COINS (hindsight, real 5-min CoinDCX data): did the best setting ({best[0]}x, 1h>={best[1]}%, quiet<={best[2]}%, whale={best[3]}) alert at the START of each +100%/3d move?",
-          "coin       move start IST   peak vs start | alert IST      alert price  already up  left to peak"]
-    sh = sel(EVH, *best)
-    for sym in his:
-        for (s0, pk, hi_) in ep[sym]:
-            c = allc[sym]
-            js = [e for e in sh if e["sym"] == sym and s0 - 12 <= e["i"] <= pk]
-            if js:
-                e = js[0]
-                L.append(f"{sym[:-4] if sym.endswith('USDT') else sym:10} {MU.ist(c[s0]['t'])}   +{(hi_ / c[s0]['c'] - 1) * 100:5.0f}%      | {MU.ist(e['t'] + 300000)}  {e['px']:<11.5g} +{(e['px'] / c[s0]['c'] - 1) * 100:4.0f}%       +{(hi_ / e['px'] - 1) * 100:4.0f}%")
-            else:
-                L.append(f"{sym[:-4] if sym.endswith('USDT') else sym:10} {MU.ist(c[s0]['t'])}   +{(hi_ / c[s0]['c'] - 1) * 100:5.0f}%      | MISSED")
-    la = sel(EV["A"] + EV["B"], *best)
+    L += ["", "2) YOUR OWN PUMP COINS (hindsight, real 5-min CoinDCX data): does the detector alert at the START of each +100%/3d move? Two settings: LOOSE (vol>=8x, 1h>=6%, any base, no whale filter) and LOOSER (vol>=8x, 1h>=3%)."]
+    for stg in ((8, 6, 9999, 0), (8, 3, 9999, 0)):
+        sh = sel(EVH, *stg)
+        L += [f"setting vol>={stg[0]}x 1h>={stg[1]}%: alerts on your {len(his)} coins in 45 days: {len(sh)}", "coin       move start IST   peak vs start | alert IST      alert price  already up  left to peak"]
+        hit = tot = 0
+        for sym in his:
+            for (s0, pk, hi_) in ep[sym]:
+                c = allc[sym]; tot += 1
+                js = [e for e in sh if e["sym"] == sym and s0 - 12 <= e["i"] <= pk and hi_ / e["px"] - 1 >= 0.3]
+                nm = sym[:-4] if sym.endswith("USDT") else sym
+                if js:
+                    e = js[0]; hit += 1
+                    L.append(f"{nm:10} {MU.ist(c[s0]['t'])}   +{(hi_ / c[s0]['c'] - 1) * 100:5.0f}%      | {MU.ist(e['t'] + 300000)}  {e['px']:<11.5g} +{(e['px'] / c[s0]['c'] - 1) * 100:4.0f}%       +{(hi_ / e['px'] - 1) * 100:4.0f}%")
+                else:
+                    L.append(f"{nm:10} {MU.ist(c[s0]['t'])}   +{(hi_ / c[s0]['c'] - 1) * 100:5.0f}%      | MISSED")
+        L.append(f"-> caught {hit} of {tot} (alert while >=+30% was still left)")
+    la = sel(EV["A"] + EV["B"], 8, 6, 9999, 0)
     cut = max(c[-1]["t"] for c in allc.values()) - 21 * 86400000
-    L += ["", f"3) ALL alerts of the best setting in the last 21 days on the 242 coins (A+B), IST = when alert reaches you: {sum(1 for e in la if e['t'] >= cut)} alerts. up3 = best price within 3 days, dn24 = worst within 24h."]
-    for e in sorted([e for e in la if e["t"] >= cut], key=lambda z: z["t"])[:25]:
+    L += ["", f"3) ALL alerts of the LOOSE setting (vol>=8x, 1h>=6%) in the last 21 days on the 242 coins (A+B), IST = when alert reaches you: {sum(1 for e in la if e['t'] >= cut)} alerts. up3 = best price within 3 days, dn24 = worst within 24h."]
+    for e in sorted([e for e in la if e["t"] >= cut], key=lambda z: z["t"])[:40]:
         L.append(f"  {e['sym']:11} {MU.ist(e['t'] + 300000)}  {e['px']:<10.5g} vol {e['v5']:.0f}x 1h {e['m1']:+.0f}% quiet {e['quiet']:.0f}%  -> up3 {e['up3']:+.0f}%  dn24 {e['dn24']:+.0f}%")
     # shorts
     SA = {f: [e for s, c in uni.items() if folds[s] == f for e in short_events(s, c, BPD)] for f in "AB"}
