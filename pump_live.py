@@ -234,11 +234,12 @@ def book_imbalance(pair):
 def alert_text(pair, c, res, imb):
     ok = {k: n for k, (b, n) in res.items() if b}
     px = (c[-1]["c"] / c[-13]["c"] - 1) * 100 if len(c) > 13 else 0
-    lines = [f"🚨 PUMP ALERT {base(pair)} (CoinDCX)", f"कीमत {c[-1]['c']:g} | 1 घंटे में {px:+.1f}% | सेंसर {len(ok)}/{len(res)}", "कारण:"]
-    lines += [f"- {SENSOR_HI.get(k, k)}: {n}" for k, n in ok.items()]
+    nm = base(pair) + "USDT"
+    lines = [f"🚨 PUMP ALERT {nm}", f"Price: {c[-1]['c']:g}", f"1h change: {px:+.1f}%", f"Sensors: {len(ok)}/{len(res)}", "कारण (Reason):"]
+    lines += [f"• {n[:1].upper() + n[1:]}" for k, n in ok.items()]
     if imb is not None:
-        lines.append(f"- ऑर्डरबुक: {int(imb * 100)}% bids")
-    lines.append("(अपने-आप स्कैन, सलाह नहीं)")
+        lines.append(f"• Orderbook: {int(imb * 100)}% bids")
+    lines.append("(Auto scan, not advice)")
     return "\n".join(lines)
 
 
@@ -259,9 +260,9 @@ def explain(pair, text):
             return
         q = f"Why might the crypto coin {base(pair)} be pumping right now? Recent news, listings, partnerships, social buzz."
         web = llm.web_context(e, q)
-        ans = llm.complete(e, "You are a crypto analyst. In 5 short bullet lines, give possible reasons this coin is rising now. Say clearly when you are unsure. Reply in Hindi.",
+        ans = llm.complete(e, "You are a crypto analyst. Reply in simple Hinglish (English coin/finance words, short Hindi). Max 4 bullet lines, each under 12 words, each starting with '• '. Only possible reasons this coin is rising now. If unsure, one short line saying so. No intro, no closing.",
                            f"Alert:\n{text}\n\nWeb notes:\n{web or 'none'}\n\n{q}", timeout=60)
-        _tg(f"🔎 {base(pair)}: संभावित कारण\n{ans}"[:3900])
+        _tg(f"🔎 {base(pair)}USDT: possible reasons\n{ans}"[:3900])
     except Exception as ex:
         logging.warning("pump explain failed: %s", ex)
 

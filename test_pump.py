@@ -237,7 +237,7 @@ L.set_on(True)
 assert L.is_on() and L.ST["on"]
 n = L.cycle()
 assert n == 1 and len(sent) == 1 and "AAA" in sent[0] and "BTC" not in sent[0], sent
-assert "volume अचानक बढ़ा" in sent[0] and "bids" in sent[0]
+assert "Volume" in sent[0].replace("volume", "Volume") and "bids" in sent[0]
 assert L.status()["caught"] == 1 and L.status()["recent"][0]["sym"] == "AAA"
 assert L.cycle() == 0, "cooldown: same coin is not alerted twice"
 assert L.status()["coins"] == 3, "majors (BTC) are excluded from the universe"
