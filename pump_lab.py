@@ -327,6 +327,7 @@ def dcx_5m(base, days):
 
 def swing(job, multi=False):
     import pump_swing as SW, pump_wf as W, pump_multi as MU
+    MU.set_tf(int(job.get('tf_bars', 3)))
     AG = MU.agg15 if multi else SW.agg
     end = dt.date.fromisoformat(job["end"]) if job.get("end") else dt.datetime.now(dt.timezone.utc).date() - dt.timedelta(days=2)
     start = end - dt.timedelta(days=int(job.get("days", 60)) - 1)
@@ -355,6 +356,8 @@ def swing(job, multi=False):
             if len(rows) > 400:
                 uni[s] = AG(rows)
     notes.append(f"universe coins with data: {len(uni)} (download {time.time() - T0:.0f}s)")
+    if multi and job.get("report") == "useful":
+        return MU.run_useful(his, uni, folds, notes)
     return (MU if multi else SW).run(his, uni, folds, notes)
 
 

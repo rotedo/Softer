@@ -7,6 +7,13 @@ import statistics as st, time
 import pump_swing as SW, pump_wf as W
 
 MAXRISK, HOLD, FUND = 0.08, 288, 0.0003
+K, BPD = 3, 96  # 5-min bars per candle (3 = 15-min, 1 = 5-min), candles per day
+
+
+def set_tf(k):
+    global K, BPD, HOLD
+    K, BPD, HOLD = k, 288 // k, 864 // k
+
 NMIN_A, NMIN_FAM = 20, 15
 COMBOS = [(4, 8), (4, 16), (8, 8), (8, 16)]  # (L candles for the first stop, M candles for the trailing stop)
 VOLS, LATES = (3, 5, 10), (20, 50)
@@ -16,11 +23,11 @@ FAMILY = {}
 def agg15(c5):
     out, cur, n = [], None, 0
     for x in c5:
-        b = x["t"] // 900000
+        b = x["t"] // (300000 * K)
         if cur is None or cur["_b"] != b:
-            if cur and n == 3:
+            if cur and n == K:
                 out.append(cur)
-            cur, n = {"_b": b, "t": b * 900000, "o": x["o"], "h": x["h"], "l": x["l"], "c": x["c"], "v": x["v"], "q": x["q"], "tb": x.get("tb"), "n": x.get("n"), "oi": x.get("oi")}, 0
+            cur, n = {"_b": b, "t": b * 300000 * K, "o": x["o"], "h": x["h"], "l": x["l"], "c": x["c"], "v": x["v"], "q": x["q"], "tb": x.get("tb"), "n": x.get("n"), "oi": x.get("oi")}, 0
         else:
             cur["h"], cur["l"], cur["c"] = max(cur["h"], x["h"]), min(cur["l"], x["l"]), x["c"]
             cur["v"] += x["v"]
@@ -32,7 +39,7 @@ def agg15(c5):
             if x.get("oi") is not None:
                 cur["oi"] = x["oi"]
         n += 1
-    if cur and n == 3:
+    if cur and n == K:
         out.append(cur)
     return out
 
@@ -197,8 +204,8 @@ def triggers(c):
     for t in (0.6, 0.7):
         put(f"flow_takerbuy{int(t * 100)}", "order_flow", [has_tb and i > 4 and tbr[i] is not None and tbr[i - 1] is not None and tbr[i] >= t > tbr[i - 1] for i in range(n)])
     nn = [x["n"] or 0 for x in c]
-    sn = sma(nn, 96)
-    put("flow_trades_spike4x", "order_flow", [has_n and i > 97 and sn[i - 1] and nn[i] >= 4 * sn[i - 1] and nn[i - 1] < 4 * sn[i - 1] for i in range(n)])
+    sn = sma(nn, BPD)
+    put("flow_trades_spike4x", "order_flow", [has_n and i > BPD + 1 and sn[i - 1] and nn[i] >= 4 * sn[i - 1] and nn[i - 1] < 4 * sn[i - 1] for i in range(n)])
     oi_ch = lambda i: (c[i]["oi"] / c[i - 4]["oi"]) if (c[i]["oi"] and c[i - 4]["oi"] and c[i - 4]["oi"] > 0) else 0.0
     put("flow_oi_jump3pct", "order_flow", [has_oi and i > 5 and oi_ch(i) >= 1.03 > oi_ch(i - 1) for i in range(n)])
     return T
@@ -257,13 +264,13 @@ def _build(sym, c):
         x = c[i]
         if x["c"] <= x["o"]:
             continue
-        avg = (pq[i] - pq[i - 96]) / 96
+        avg = (pq[i] - pq[i - BPD]) / BPD
         if avg <= 0 or x["q"] / avg < 3 or avg < 5000:
             continue
         tg = [k for k in names if T[k][i]]
         if not tg:
             continue
-        late = (x["c"] / min(lo[i - 96:i + 1]) - 1) * 100
+        late = (x["c"] / min(lo[i - BPD:i + 1]) - 1) * 100
         if late > 50:
             continue
         ev.append({"sym": sym, "i": i, "t": x["t"], "volx": x["q"] / avg, "late": late, "trig": tg, "res": {cb: trade(c, i, cb[0], cb[1], rm) for cb in COMBOS}})
@@ -274,7 +281,7 @@ def pick(events, s):
     tn, vol, late, cb = s
     out, last = [], {}
     for e in events:
-        if tn not in e["trig"] or e["volx"] < vol or e["late"] > late or e["res"][cb] is None or e["i"] - last.get(e["sym"], -10 ** 9) <= 96:
+        if tn not in e["trig"] or e["volx"] < vol or e["late"] > late or e["res"][cb] is None or e["i"] - last.get(e["sym"], -10 ** 9) <= BPD:
             continue
         last[e["sym"]] = e["i"]
         out.append(e)
@@ -360,7 +367,7 @@ def run(his, uni, folds, notes):
         for e in evs:
             c = cs[e["sym"]]
             r = e["res"][cb]
-            fut = (max(x["h"] for x in c[e["i"] + 1:e["i"] + 193]) / c[e["i"]]["c"] - 1) * 100
+            fut = (max(x["h"] for x in c[e["i"] + 1:e["i"] + 2 * BPD + 1]) / c[e["i"]]["c"] - 1) * 100
             cands.append((e["t"], grp, e["sym"], c[e["i"]]["c"], r, fut))
     cands.sort(reverse=True)
     pumped = [x for x in cands if x[5] >= 30]
@@ -385,4 +392,68 @@ def run(his, uni, folds, notes):
         tr.append((r[0], r[3], t))
         free = r[2]
     L += ["", f"STEP 5: Rs400 on group B, this setting ({len(tr)} trades in 60 days, one at a time). position = min(lev x capital, risk x capital / stop distance); the stop distance is per trade (small), so leverage matters here."] + W.cap_table(tr)
+    return "\n".join(L)
+
+
+def run_useful(his, uni, folds, notes):
+    """NEW METRIC (user): an alert is USEFUL if the price rises >= +10% within the next 24h (also shown: +20%, +30%). Long alerts only. Settings searched on A, checked on B; C, D untouched."""
+    import random
+    evH = {s: build(s, c) for s, c in his.items()}
+    evG = {f: [e for s, c in uni.items() if folds[s] == f for e in build(s, c)] for f in "AB"}
+    allc = {**his, **uni}
+    days = max(len(c) for c in uni.values()) / BPD
+    names = sorted({t for e in evG["A"] + evG["B"] for t in e["trig"]})
+    cb = COMBOS[0]
+
+    def fut(e):
+        seg = allc[e["sym"]][e["i"] + 1:e["i"] + BPD + 1]
+        return None if len(seg) < BPD else (max(x["h"] for x in seg) / allc[e["sym"]][e["i"]]["c"] - 1) * 100
+
+    def ust(pk):
+        v = [f for f in (fut(e) for e in pk) if f is not None]
+        return None if not v else {"n": len(v), "u10": 100 * sum(f >= 10 for f in v) / len(v), "u20": 100 * sum(f >= 20 for f in v) / len(v), "u30": 100 * sum(f >= 30 for f in v) / len(v)}
+    f2 = lambda s: "   -" if not s else f"{s['n']:4} {s['u10']:3.0f}% {s['u20']:3.0f}% {s['u30']:3.0f}%"
+    sets = [(tn, v, la, cb) for tn in names for v in VOLS for la in LATES]
+    L = ["USEFUL-ALERT test (15-min charts). Useful = price rises >=10% within 24h after the alert (long only). A = search, B = unseen check, C/D untouched.", f"{days:.0f} days, {sum(1 for s in uni if folds[s] == 'A')} + {sum(1 for s in uni if folds[s] == 'B')} coins in A + B. Alerts/day is for ALL ~500 coins (A+B scaled x2)."] + notes
+    rA = {s: ust(pick(evG["A"], s)) for s in sets}
+    good = [s for s in sets if rA[s] and rA[s]["n"] >= 20]
+    rows = []
+    for s in good:
+        b = ust(pick(evG["B"], s))
+        if b and b["n"] >= 20:
+            rows.append((min(rA[s]["u10"], b["u10"]), s, rA[s], b))
+    rows.sort(key=lambda r: -r[0])
+    L += ["", "TOP 12 settings by the WORSE of A and B (so both groups must agree). columns: alerts, % useful(+10%/24h), % +20%, % +30%. est/day = alerts per day over all coins.",
+          "trigger | volume gate x | late gate %                    |  A: n  +10%  +20%  +30% |  B: n  +10%  +20%  +30% | est alerts/day"]
+    for _, s, a, b in rows[:12]:
+        L.append(f"{s[0][:24]:24} vol>={s[1]:<3} late<={s[2]:<3} | {f2(a)} | {f2(b)} | {(a['n'] + b['n']) / days * 2:5.1f}")
+    allA = ust([e for e in evG["A"] if e["volx"] >= 3])
+    allB = ust([e for e in evG["B"] if e["volx"] >= 3])
+    L.append(f"for comparison, ANY green 15-min candle with volume >=3x and a trigger: A {f2(allA)} | B {f2(allB)}")
+    if not rows:
+        return "\n".join(L + ["Nothing had >=20 alerts in both A and B."])
+    best = rows[0][1]
+    cut = max(c[-1]["t"] for c in allc.values()) - 14 * 86400000
+    pool = [e for e in pick(evG["A"], best) + pick(evG["B"], best) if e["t"] >= cut and fut(e) is not None]
+    random.Random(2911).shuffle(pool)
+    L += ["", f"CHOSEN: {best[0]} vol>={best[1]}x late<={best[2]}%. It gave {len(pool)} alerts in the last 14 days in A+B (with 24h of future known).",
+          "BLIND LIST (5 random alerts, times = IST when the 15-min candle closed). Answers below are for Claude only, do not show before the user reports:"]
+    pool = pool[:5]
+    for e in sorted(pool, key=lambda z: z["t"]):
+        c = allc[e["sym"]][e["i"]]
+        L.append(f"  {e['sym'][:-4] if e['sym'].endswith('USDT') else e['sym']:9} {ist(e['t'] + 300000 * K)} IST  price {c['c']:.6g}")
+    L.append("ANSWERS (best price within 24h after the alert):")
+    for e in sorted(pool, key=lambda z: z["t"]):
+        L.append(f"  {e['sym']:9} +{fut(e):.0f}% in 24h")
+    cut30 = max(c[-1]["t"] for c in allc.values()) - 30 * 86400000
+    succ = [e for e in pick(evG["A"], best) + pick(evG["B"], best) if e["t"] >= cut30 and (fut(e) or 0) >= 30 and e not in pool]
+    random.Random(2911).shuffle(succ)
+    L += ["", f"SUCCESSFUL PUMPS (labelled): {len(succ)} alerts in the last 30 days were followed by +30% within 24h; 5 random ones. 'already' = how much price had risen from the low of the previous 24h when the alert came; 'left' = best price within 24h after the alert; 'caught' = left / (already + left).",
+          "coin      alert IST            alert price    already   left(24h)   caught"]
+    for e in sorted(succ[:5], key=lambda z: z["t"]):
+        c = allc[e["sym"]]
+        lo = min(x["l"] for x in c[max(0, e["i"] - BPD):e["i"] + 1])
+        al = (c[e["i"]]["c"] / lo - 1) * 100
+        lf = fut(e)
+        L.append(f"{e['sym'][:-4] if e['sym'].endswith('USDT') else e['sym']:9} {ist(e['t'] + 300000 * K)} IST  {c[e['i']]['c']:<12.6g} +{al:5.0f}%   +{lf:5.0f}%   {100 * lf / (al + lf):4.0f}%")
     return "\n".join(L)
