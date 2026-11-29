@@ -58,3 +58,8 @@ Run real data: write lab/job.json (dict or LIST) -> push -> GitHub Action .githu
 3. Reversal/short alert (he trades shorts after pumps): measure alert quality for "after +X% run, first lower-high break".
 4. Watch-coin monitor (above) if he confirms.
 5. Ask his unfinished "एक और चीज़". Frozen C+D test only on "फाइनल चलाओ".
+
+## UPDATE 8 (2026-11-29 ~09:30 IST) — user's no-SL/no-TP plan: renko5m (60d, 5m, A+B, report "renko", pump_multi.run_renko)
+- Plan he asked: enter at alert close, NO SL/TP, exit when 2 Renko bricks (5m closes) go against; also exit on reversal alerts (funding high / OI falling / sellers dominating); Rs1000 margin per alert, all alerts traded. Alerts: renko2pct_3up vol>=10 late<=50 (~10.8/day over all coins, A 150, B 173).
+- RESULT: negative everywhere. Renko-2% exit: win 25%, avg -2.5% price/trade (A and B same), avgWin +7%, avgLoss -5.5%. At 3x: -7%/trade of margin, 5x: -11..-13%, 10x: liquidations 6 (A) and 10 (B) of ~160 (no stop => -100%). Renko 1%: win 24%, still negative. Funding/OI/sellers exit alerts: all still negative (-3..-8% of margin at 3x); OI alert fires in ~70% of exits and cuts hold to ~4h but does not make profit; funding alert fired only 3 times (Binance Nov funding missing; the as-of fill may be stale). One trade at a time, Rs1000 compounding: 1x -> Rs574, 3x -> Rs61, 5x -> Rs2 (64 trades, win 33%).
+- (Fake-data test only showed profits, because fake data trends; do not quote it.)
