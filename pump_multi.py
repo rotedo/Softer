@@ -457,3 +457,99 @@ def run_useful(his, uni, folds, notes):
         lf = fut(e)
         L.append(f"{e['sym'][:-4] if e['sym'].endswith('USDT') else e['sym']:9} {ist(e['t'] + 300000 * K)} IST  {c[e['i']]['c']:<12.6g} +{al:5.0f}%   +{lf:5.0f}%   {100 * lf / (al + lf):4.0f}%")
     return "\n".join(L)
+
+
+def run_fail(his, uni, folds, notes):
+    """Why do alerts fail, and can a 5-minute monitor warn us early? Uses the best 'useful' setting. Settings/tags read on A, confirmed on B."""
+    if not uni:
+        return "No universe coins loaded in A/B."
+    evG = {f: [e for s, c in uni.items() if folds[s] == f for e in build(s, c)] for f in "AB"}
+    allc = {**his, **uni}
+    days = max(len(c) for c in uni.values()) / BPD
+    names = sorted({t for e in evG["A"] + evG["B"] for t in e["trig"]})
+    cb = COMBOS[0]
+
+    def fut(e):
+        seg = allc[e["sym"]][e["i"] + 1:e["i"] + BPD + 1]
+        return None if len(seg) < BPD else (max(x["h"] for x in seg) / allc[e["sym"]][e["i"]]["c"] - 1) * 100
+
+    def rate(pk):
+        v = [fut(e) for e in pk if fut(e) is not None]
+        return (len(v), 100 * sum(f >= 10 for f in v) / len(v)) if v else (0, 0)
+    best, bw = None, -1
+    for tn in names:
+        for v in VOLS:
+            for la in LATES:
+                s = (tn, v, la, cb)
+                a, b = rate(pick(evG["A"], s)), rate(pick(evG["B"], s))
+                if a[0] >= 20 and b[0] >= 20 and min(a[1], b[1]) > bw:
+                    best, bw = s, min(a[1], b[1])
+    L = ["FAILURE test (5-min). Alerts = best setting of the 'useful' report. Useful = +10% within 24h.", f"{days:.0f} days. " + "; ".join(notes[-1:])]
+    if not best:
+        return "\n".join(L + ["No setting with >=20 alerts in A and B."])
+    ev = {f: [e for e in pick(evG[f], best) if fut(e) is not None] for f in "AB"}
+    L.append(f"setting: {best[0]} vol>={best[1]} late<={best[2]}.  alerts A {len(ev['A'])}, B {len(ev['B'])}; useful A {rate(ev['A'])[1]:.0f}%, B {rate(ev['B'])[1]:.0f}%")
+
+    def feat(e):
+        c = allc[e["sym"]]
+        i, x = e["i"], c[e["i"]]
+        rng = (x["h"] - x["l"]) or 1e-12
+        h24 = max(y["h"] for y in c[i - BPD:i])
+        hr = (e["t"] // 3600000 * 3600000 + 19800000) // 3600000 % 24
+        return {"late>20%": e["late"] > 20, "late<5%": e["late"] < 5, "big body>5%": x["c"] / x["o"] - 1 > .05,
+                "upper wick>35%": (x["h"] - x["c"]) / rng > .35, "below 24h high by >5%": x["c"] < h24 * .95,
+                "1h move already>10%": x["c"] / c[i - 12 // K]["c"] - 1 > .10,
+                "vol>=30x": e["volx"] >= 30, "night 00-06 IST": hr < 6}
+
+    L += ["", "REASON TAGS: % of alerts that FAILED (<+10% in 24h) when the tag is present, vs without. Base fail rate shown. 'lift' = with-tag fail rate minus base.",
+          "tag                      |  A: n   fail%  lift | B: n   fail%  lift"]
+    tags = list(feat(ev["A"][0]))
+    for t in tags:
+        row = []
+        for f in "AB":
+            w = [fut(e) < 10 for e in ev[f] if feat(e)[t]]
+            base = 100 * sum(fut(e) < 10 for e in ev[f]) / len(ev[f])
+            row.append(f"{len(w):4} {100 * sum(w) / len(w):5.0f}% {100 * sum(w) / len(w) - base:+4.0f}" if w else "   -")
+        L.append(f"{t:24} | {row[0]:19} | {row[1]}")
+    L.append("base fail rate: A %.0f%%, B %.0f%%" % tuple(100 - rate(ev[f])[1] for f in "AB"))
+
+    N1 = 6 * (1 if K == 1 else 1)
+    def early(e):
+        c = allc[e["sym"]]; i = e["i"]; en = c[i]["c"]
+        return any(y["c"] < en * 0.985 for y in c[i + 1:i + 1 + N1])
+    L += ["", f"EARLY WARNING: a 5-min candle closes >1.5% below the alert price within the first {N1} candles ({N1 * 5 * K} min).",
+          "group | with warning: n  useful%  | without: n  useful%"]
+    for f in "AB":
+        w = [e for e in ev[f] if early(e)]; o = [e for e in ev[f] if not early(e)]
+        L.append(f"{f}     | {len(w):5} {rate(w)[1]:5.0f}%   | {len(o):5} {rate(o)[1]:5.0f}%")
+
+    def sim(e, rule):
+        c = allc[e["sym"]]; i = e["i"]; en = c[i]["c"]
+        lo0 = c[i]["l"]; peak = en; hold = 0
+        sl = {"A": en * .96, "B": max(en * .96, min(lo0, en * .985)), "C": en * .97, "D": en * .97, "E": en * .97}[rule]
+        tr = {"A": .04, "B": .04, "C": .04, "D": .04, "E": .05}[rule]
+        for j in range(i + 1, min(i + 1 + BPD, len(c))):
+            y = c[j]; k = j - i
+            if y["l"] <= sl:
+                return min(sl, y["o"]) / en - 1, k
+            peak = max(peak, y["h"])
+            sl = max(sl, peak * (1 - tr)) if peak > en * 1.03 or rule in "AB" else sl
+            if rule == "E" and peak >= en * 1.03:
+                sl = max(sl, en)
+            if rule in "CD" and k == 12 and peak < en * 1.03:
+                return y["c"] / en - 1, k
+            if rule == "D" and k <= N1 and y["c"] < en * .985:
+                return y["c"] / en - 1, k
+        return c[min(i + BPD, len(c) - 1)]["c"] / en - 1, BPD
+
+    names_r = {"A": "SL 4% + trail 4% (your style)", "B": "SL at alert-candle low (1.5-4%) + trail 4%", "C": "SL 3% + exit if no +3% in 1h + trail 4% after +3%",
+               "D": "C + exit at once on early warning", "E": "SL 3%, breakeven at +3%, trail 5%"}
+    L += ["", "EXIT RULES (long, entry = alert candle close, up to 24h, cost 0.4% round trip). avg% = per trade before leverage. Rs/trade = Rs400 margin x5 leverage (Rs2000 position), no compounding.",
+          "rule                                            grp |  n  win%  avg%  avgWin avgLoss  Rs/trade | lost+out<=1h%"]
+    for r in "ABCDE":
+        for f in "AB":
+            res = [sim(e, r) for e in ev[f]]
+            p = [x[0] * 100 - 0.4 for x in res]
+            w = [x for x in p if x > 0]; l = [x for x in p if x <= 0]
+            L.append(f"{names_r[r][:47]:47} {f}  | {len(p):4} {100 * len(w) / len(p):4.0f} {sum(p) / len(p):+5.2f} {(sum(w) / len(w) if w else 0):+6.1f} {(sum(l) / len(l) if l else 0):+6.1f} {sum(p) / len(p) * 20:+7.1f}  | {100 * sum(1 for x in res if x[1] <= 12 and x[0] < 0) / len(p):4.0f}")
+    return "\n".join(L)
