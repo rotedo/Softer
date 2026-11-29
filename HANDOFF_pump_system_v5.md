@@ -1,5 +1,5 @@
-# HANDOFF v4 — FlowMap/Softer pump screener (NEW CHAT: read ONLY this file; older handoffs deleted)
-Written 2026-11-29 ~06:40 IST. Keep the next chat SHORT: user's Claude limit is small (FREE plan).
+# HANDOFF v5 — FlowMap/Softer pump screener (NEW CHAT: read ONLY this file; older handoffs deleted; this file lives on GitHub main in rotedo/softer)
+Written 2026-11-29 ~09:00 IST. Keep the next chat SHORT: user's Claude limit is small (FREE plan).
 
 ## How to work (limit-saving rules)
 - Answers: SHORT HINDI (user said "लंबे आंसर्स मत दो"), few points, end with 2-4 questions. Never ask him to paste secrets. Say when something ran on fake data only. Mention leverage/tiny-capital risk once, kindly (capital ~Rs 400, he thinks 5x).
@@ -29,7 +29,7 @@ Run real data: write lab/job.json (dict or LIST) -> push -> GitHub Action .githu
 ## Key insights
 - Metric must be ALERT QUALITY for a human (recall of big moves, alerts/day, share real), not auto-trade profit. His manual edge (reading reversals/liquidity) cannot be backtested by rules.
 - His TradingView mystery (6 months live win 78.95% at planned 1:4 RR, profitable with leverage; TV backtest 2y and 6m negative even unlevered): likely planned RR != realized RR, discretion/selection not in Pine rules, sizing/compounding, moved/removed stops, tester settings (commission, slippage, order size, bar order); leverage does not create edge. Offer: compare his real trade list (coin, entry, exit, date; no secrets) with the tester's trades.
-- Signal time in multi lists = candle OPEN; alert arrives 15 min later.
+- Signal time: in multi2 lists = 15m candle OPEN (alert arrives 15 min later). In useful5m/fail5m lists the printed time already = candle CLOSE (when the alert arrives), 5m candles.
 
 ## NEXT (ask user which first)
 1. Cut false alerts (goal: 1-5 alerts/day, as many real pumps as possible): compare features of the 94 real vs 1132 false signals (volume x, candle size, coin age, time since last pump, hour, OI, BTC state, whether coin already ran) with A->B check; try two-stage watchlist (first volume spike = watch only, alert when it breaks high again with volume); one-best-coin selector by strength per 15m candle, daily cap 3-5, no alert while he is "in a trade" (he can mute in app).
@@ -42,3 +42,19 @@ Run real data: write lab/job.json (dict or LIST) -> push -> GitHub Action .githu
 - He traded them by hand at the alert time (entry at signal, SL + target set, trailing SL; exits mostly mid-way or a bit under the top; ONE SL (4%) in 5; also caught REVERSALS = shorts on most). With Rs102 per trade at 10x he got +Rs670 total => scaled to Rs400 ~ +Rs2,630 (linear; only 5 trades, 10x liquidates at ~-10%). Needed ~13% avg price move per trade while my 48h tops after the alert were only +1..+10% => his profit includes reversal shorts + discretion.
 - CAVEAT: I had told him which alerts were "pump" and which "not pump" before he checked => possible bias. Do a BLIND test: give him ~10 mixed alerts (no labels, time only), he reports entry/SL/exit, compute with Rs400.
 - Proposed new alert-quality metric (ask him to confirm): an alert is USEFUL if within 24h price moves >= +10% up OR a reversal gives >= 10% down (he trades both), not only +30% pumps. Re-measure precision/alerts-per-day with this; shorts/reversals may need a separate "dump/reversal" alert (he mentioned "5 pump 5 dump").
+
+## UPDATE 7 (2026-11-29 ~09:00 IST) — 5-minute "useful alert" test, blind 5, failure reasons
+- New lab code (pushed): pump_multi.py `set_tf(k)` (k=1 -> 5m candles, default 3 -> 15m; job key `tf_bars`), `run_useful` (job report "useful") and `run_fail` (job report "fail"); pump_lab.py hooks. Jobs run: useful5m, fail5m (results in lab_results/). Report headers in useful5m.md say "15-min" by mistake; data/times are 5m.
+- useful5m (45d, A+B 242 coins, 5m): best setting by worse-of-A/B = renko 2% + 2 bricks up, volume>=10x, late<=50%: ~25% of alerts were useful (+10% within 24h) in BOTH A and B, ~12-14% reached +20%, ~8% +30%; ~9 alerts/day over all coins; only 8 alerts in last 30d reached +30%. Successful-pump examples (already up/left in 24h/caught): ESPORTS 31-Oct 19:00 (+24%/+84%/78%), LYN 01-Nov 21:55 (+13/+42/76), CLANKER 04-Nov 04:55 (+35/+82/70), HANA 08-Nov 18:20 (+8/+38/82), BTW 10-Nov 19:10 (+8/+32/79).
+- BLIND 5 given to user (IST, 5m close): TREE 20-Nov 19:50 (0.03219), RIVER 23-Nov 19:30 (0.6421), HEMI 23-Nov 19:30 (0.003396), SAHARA 24-Nov 06:40 (0.005263), LYN 25-Nov 16:15 (0.01765). Hidden answers (best in 24h): TREE +0, RIVER +5, HEMI +3, SAHARA +18, LYN +1. His manual result: 4 of 5 hit SL (one SL 4%; after one SL he would not have taken later trades), ONE hit TP (SAHARA). He complained the sample looked all-failing "no randomness": it WAS a seeded random draw (base rate 25% useful => 4/5 failures is normal), but 5 is too small to judge; next time give 10-20 and include the base rate up front.
+- fail5m (reason tags, early warning, exit rules; A->B): NO reliable failure reason found. Tags flip sign between A and B (late>20%, big body, below-24h-high all inconsistent); only "volume>=30x" (extreme spike) was worse in both (fail 85%/94% vs base 75%) but n=13/16. Early warning (5m close >1.5% under alert price in first 30 min): useful 18% vs 30% (A) but 23% vs 26% (B) => weak. Exit rules from alert-close entry (SL4+trail4, alert-low SL, SL3+1h no-progress, +early-warning exit, SL3+BE+trail5): ALL negative on both A and B (avg -0.5..-1.2% per trade before leverage, ~Rs -10..-24/trade at Rs2000 position). Tighter stops cut loss size but win-rate drops; 33-67% of trades are lost/exited within 1h.
+- Meaning: fixed rules cannot protect the alert-entry; his human edge (waiting for reversal/liquidity, partial entries, shorting the reversal) is not in these rules. Do not promise "failure alerts" from rules yet.
+- User's new idea (NOT built yet): after an alert, keep monitoring that coin every 5 minutes and send an EXIT/downside warning (so a loss is cut early). Test above shows the simple warning rules are weak; build only as a "watch coin" Telegram ping with plain facts (price vs alert price, volume dying, lower low) and let him judge; needs pump_live.py change (kv watchlist, 5m poll). Ask him if he still wants it.
+- Handoff storage: all handoffs are in the GitHub repo (main). Old v1-v4 were removed; only this v5 remains.
+
+## NEXT (replaces the list above; ask user which first)
+1. Blind test #2: 10-20 alerts (base rate stated), he reports entry/SL/exit; compute Rs400.
+2. Different alert idea: wait-for-retest. First spike = watch only; alert on a pullback that holds (higher low) then breaks; test whether it lifts useful% above 25% at <=5/day on A->B.
+3. Reversal/short alert (he trades shorts after pumps): measure alert quality for "after +X% run, first lower-high break".
+4. Watch-coin monitor (above) if he confirms.
+5. Ask his unfinished "एक और चीज़". Frozen C+D test only on "फाइनल चलाओ".
