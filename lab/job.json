@@ -1,1 +1,1 @@
-{"name": "filter5m", "mode": "multi", "report": "filter", "tf_bars": 1, "days": 60, "end": "2026-11-26", "his_days": 45, "his": ["O", "VELVET", "ONE", "FET", "BIGTIME", "CFG", "INIT", "HAEDAL", "BLUR", "BULLA", "EVAA", "MMT", "PORTAL", "LISTA", "ICNT"]}
+{"name": "daily5m", "mode": "multi", "report": "daily", "tf_bars": 1, "days": 60, "end": "2026-11-26", "his_days": 45, "his": ["O", "VELVET", "ONE", "FET", "BIGTIME", "CFG", "INIT", "HAEDAL", "BLUR", "BULLA", "EVAA", "MMT", "PORTAL", "LISTA", "ICNT"]}
