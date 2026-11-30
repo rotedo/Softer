@@ -1,3 +1,4 @@
+import time
 """The only entry point web.py calls:  handle(method, path, headers, body, client_ip) -> (status, content_type, bytes, extra_headers)"""
 import json, os, subprocess
 from urllib.parse import urlparse, parse_qs
@@ -43,6 +44,20 @@ def _sys_health():
         h["db_mb"] = round(os.path.getsize(a.DB_PATH) / 1e6, 1)
     except OSError:
         h["db_mb"] = None
+    h["collector"] = os.environ.get("COLLECT", "0") == "1"
+    live = {}
+    try:
+        import market_live as M
+        live["board"] = {"coins": M.ST["coins"], "total": M.ST["total"], "age_s": round(time.time() - M.ST["t"]) if M.ST["t"] else None, "cycles": M.ST["cycles"], "cycle_s": M.ST["cycle_s"], "err": M.ST["err"], "running": M.ST["running"]}
+    except Exception as e:
+        live["board"] = {"err": str(e)[:80]}
+    try:
+        import pump_live as PL
+        st = PL.status()
+        live["scanner"] = {"on": st["on"], "cycles": st["cycles"], "coins": st["coins"], "last_cycle_s": st["last_cycle_s"], "err": st["last_error"], "big_alerts": PL.ST.get("big_n", 0)}
+    except Exception as e:
+        live["scanner"] = {"err": str(e)[:80]}
+    h["live"] = live
     h["gemini"] = bool(agents.keys())
     h["gemini_keys"] = len(agents.keys())
     h["ai_keys"] = len(agents.keys())

@@ -510,13 +510,20 @@ async function tg(){
  }catch(e){$('#s-tg').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}}
 function pw(){$('#s-pw').innerHTML='<div class="card"><h3>Password</h3><input id="pc" type="password" placeholder="Current password"><input id="pn" type="password" placeholder="New password (10+ characters)"><button class="b p" id="pv">Change</button> <span id="px"></span></div>';
  $('#pv').onclick=async()=>{try{await post('/api/admin/password',{current:$('#pc').value,password:$('#pn').value});note('px','Changed',1)}catch(e){note('px',e.message,0)}}}
+function liveCard(h){const L=h.live||{},b=L.board||{},s=L.scanner||{};
+ const st=(ok,t)=>`<b class="${ok?'up':'dn'}">${t}</b>`;
+ return `<div class="card"><h3>Live data sources</h3><table><tr><th>source<th>state<th>detail</tr>
+ <tr><td>CoinDCX board (all USDT futures)<td>${st(b.age_s!=null&&b.age_s<300,b.age_s!=null&&b.age_s<300?'LIVE':(b.running?'LOADING':'IDLE'))}<td class="dim">${b.coins||0}/${b.total||'?'} coins${b.age_s!=null?', '+b.age_s+'s old':''}${b.cycle_s?', cycle '+b.cycle_s+'s':''}${b.err?' · '+esc(b.err):''}</tr>
+ <tr><td>Pump scanner (CoinDCX 5m candles)<td>${st(s.on,s.on?'ON':'OFF')}<td class="dim">${s.cycles||0} cycles${s.last_cycle_s?', last '+s.last_cycle_s+'s':''}, ${s.big_alerts||0} big alerts${s.err?' · '+esc(s.err):''}</tr>
+ <tr><td>Binance / Bybit<td><b class="dim">on demand</b><td class="dim">only funding and open interest, fetched when a coin looks hot</tr></table>
+ <small style="display:block;margin-top:8px">The old order-flow collector (trades, order book, liquidations tables) is switched off on purpose, so those tables are not shown. The board and the scanner use CoinDCX candles only. The board sleeps 10 minutes after you stop looking at the app, so it shows IDLE until you open Market board or Dashboard.</small></div>`}
 async function health(){
  try{const h=await api('/api/health');
   const feeds=Object.entries(h.feeds||{}).sort(),tb=Object.entries(h.tables||{});
   const okf=feeds.filter(([k,v])=>v.age_s!=null&&v.age_s<(v.max_age_s||(v.kind=='rest'?400:30))).length;
   $('#s-h').innerHTML=`<div class="card"><h3>System health</h3><div class="row"><span>Uptime <b>${age(h.uptime_s)}</b></span><span>DB <b>${h.db_mb??'-'} MB</b></span><span>Restarts <b>${h.restarts??'-'}</b></span><span>Feeds OK <b class="${okf==feeds.length?'up':'wr'}">${okf}/${feeds.length}</b></span><span>AI keys <b>${h.ai_keys??0}</b></span></div></div>
-  <div class="card"><h3>Tables (how old is the newest row)</h3><table><tr><th>table<th>rows<th>newest</tr>${tb.map(([k,v])=>`<tr><td>${esc(k)}<td>${v.rows??esc(v)}<td class="${v.age_s==null?'dn':v.age_s>900?'wr':'up'}">${age(v.age_s)}</tr>`).join('')}</table></div>
-  <div class="card"><h3>Data feeds</h3><table><tr><th>feed<th>state<th>age<th>err</tr>${feeds.map(([k,v])=>{const ok=v.age_s!=null&&v.age_s<(v.max_age_s||(v.kind=='rest'?400:30));return `<tr><td>${esc(k)}<td class="${ok?'up':'dn'}">${ok?'OK':'STALE'}<td>${age(v.age_s)}<td class="dim">${v.errors||0}${v.last_err?' '+esc(String(v.last_err).slice(0,40)):''}</tr>`}).join('')}</table></div>`;
+${h.collector?`  <div class="card"><h3>Tables (how old is the newest row)</h3><table><tr><th>table<th>rows<th>newest</tr>${tb.map(([k,v])=>`<tr><td>${esc(k)}<td>${v.rows??esc(v)}<td class="${v.age_s==null?'dn':v.age_s>900?'wr':'up'}">${age(v.age_s)}</tr>`).join('')}</table></div>
+  <div class="card"><h3>Data feeds</h3><table><tr><th>feed<th>state<th>age<th>err</tr>${feeds.map(([k,v])=>{const ok=v.age_s!=null&&v.age_s<(v.max_age_s||(v.kind=='rest'?400:30));return `<tr><td>${esc(k)}<td class="${ok?'up':'dn'}">${ok?'OK':'STALE'}<td>${age(v.age_s)}<td class="dim">${v.errors||0}${v.last_err?' '+esc(String(v.last_err).slice(0,40)):''}</tr>`}).join('')}</table></div>`:liveCard(h)}`;
  }catch(e){$('#s-h').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}}
 
 drawerPaint();
