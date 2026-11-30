@@ -67,6 +67,11 @@ async def main():
     sink, state = c.Sink(db, whale_usd=float(os.environ.get("WHALE_USD", "50000")), flow_bps=float(os.environ.get("FLOW_BPS", "3"))), {"live": os.environ.get("LIVE", "0") == "1"}
     web.start_server(db, state, port)
     https_proxy.autostart()  # free HTTPS link, only if you switched it on in Settings
+    try:
+        import tg_bot
+        tg_bot.start()  # ask questions from Telegram (answers only your saved chat)
+    except Exception as e:
+        logging.warning("telegram bot not started: %s", e)
     if COLLECT:
         try:
             await ex.load_ctvals()  # contract sizes must exist before the first parse

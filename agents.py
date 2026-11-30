@@ -94,6 +94,11 @@ TOOLS = {
     "vision_study": lambda g, **k: vision.pump_study(_sym(k), str(k.get("day", ""))),
     "save_script": lambda g, **k: {"saved_id": __import__("screener").save_script({"name": k.get("name"), "code": k.get("code"), "tf": k.get("tf", "15m"), "on": False}), "note": "saved OFF; the user turns it ON in the Scripts tab"},
 }
+try:  # RSI scanner (market_ai.py): instant answers from code, also usable by the AI as a tool
+    import market_ai
+    TOOLS.update(market_ai.TOOLS)
+except ImportError:
+    market_ai = None
 try:  # pump system tools (pump_ai.py); the chat keeps working even if that file is missing
     import pump_ai
     TOOLS.update(pump_ai.TOOLS)
@@ -128,6 +133,8 @@ CHAT_SYS = (
     "9. save_script: when the user asks for an alert/screener rule, write Python defining signals(c, f) (returns a list: 1 long, -1 short, 0 none, one per candle; c[i] has t,o,h,l,c,v,delta,bp,cvd; f has delta,bp,cvd,body,upper,lower; helpers sma ema highest lowest atr math; no imports) and save it. It is saved OFF and fires Telegram alerts on Tier 1/2 coins once the user turns it ON.")
 if pump_ai:
     CHAT_SYS += pump_ai.DOC + "\n"
+if market_ai:
+    CHAT_SYS += market_ai.DOC + "\n"
 
 
 
@@ -184,6 +191,10 @@ def ask(agent_id, text, ctx=None, depth=0):
 
 def chat(sym, text, history=None, tf="15m"):
     """Terminal chat: temperature 0, data-only, backup key. Returns {answer, draw, trace} (trace = which tools ran and what they returned)."""
+    if market_ai:  # RSI questions are answered by code: instant, no AI call, no limit
+        fa = market_ai.fast_answer(text)
+        if fa:
+            return {"answer": fa, "draw": [], "trace": []}
     ks = keys()
     if not ks:
         return {"answer": "No AI key yet: open Settings and paste any key (Gemini, Claude, ChatGPT...).", "draw": [], "trace": []}

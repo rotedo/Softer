@@ -92,7 +92,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:7px 4px;t
 #bx{background:var(--surface);border:1px solid var(--line);border-radius:24px;padding:8px 8px 8px 16px;box-shadow:0 4px 18px rgba(27,31,35,.08)}
 #bx textarea{border:0;background:transparent;margin:0;padding:6px 0;min-height:42px;max-height:170px;resize:none;font-size:16px}
 #bx .r{display:flex;align-items:center;gap:8px}.chip{font-size:13px;color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:5px 12px}.sp{flex:1}
-.rb{width:42px;height:42px;border-radius:50%;border:0;background:var(--sk);font-size:18px}.rb.sd{background:var(--text);color:#fff}
+.rb{width:42px;height:42px;border-radius:50%;border:0;background:var(--sk);font-size:18px;display:inline-flex;align-items:center;justify-content:center}.rb svg{display:block}.rb.sd{background:var(--text);color:#fff}
 
 /* drawer */
 .scrim{position:absolute;inset:0;background:rgba(27,31,35,.25);opacity:0;pointer-events:none;transition:opacity .2s;z-index:40}
@@ -124,6 +124,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:7px 4px;t
   <aside class="drawer" aria-label="Menu"><div class="dtop"><span>Screener</span><button class="ib" id="closeMenu" aria-label="Close"><svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M1 1l12 12M13 1L1 13"/></svg></button></div><div id="dm" style="display:contents"></div></aside>
 </div>
 <script>
+const MIC='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',STOP='<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>';
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const NAV=[['home','⌂','Dashboard'],['ai','✦','AI'],['flow','⇅','Market flow'],['narr','◎','Narratives'],['scripts','≡','Scripts'],['pump','⚡','Pump system'],['settings','⚙','Settings']];
 let TAB='home',HIST=[],TIMER=null,EDIT=null,NSORT='hot';
@@ -225,7 +226,7 @@ async function narr(){
 
 /* ---------------- AI ---------------- */
 function ai(){
- setMain('<div id="chat"></div><div id="cmp"><div id="csr" style="display:none"><input id="cs" placeholder="Coins: BTC, SOL ... (empty = all Tier coins)" autocapitalize="characters" autocomplete="off"></div><div id="bx"><textarea id="ci" rows="1" placeholder="Ask about any coin…" autocomplete="off"></textarea><div class="r"><span class="chip" id="cc">＋ Coins</span><span class="sp"></span><button class="rb" id="mic" title="Voice">🎤</button><button class="rb sd" id="cb" title="Send">↑</button></div></div></div>');
+ setMain('<div id="chat"></div><div id="cmp"><div id="csr" style="display:none"><input id="cs" placeholder="Coins: BTC, SOL ... (empty = all Tier coins)" autocapitalize="characters" autocomplete="off"></div><div id="bx"><textarea id="ci" rows="1" placeholder="Ask about any coin…" autocomplete="off"></textarea><div class="r"><span class="chip" id="cc">＋ Coins</span><span class="sp"></span><button class="rb" id="mic" title="Voice">'+MIC+'</button><button class="rb sd" id="cb" title="Send">↑</button></div></div></div>');
  const md=s=>{let t=esc(String(s||'').replace(/\s*\[[a-z_]+(?:\([^\]]*\))?\]/g,''));
   t=t.replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/`([^`]+)`/g,'<code>$1</code>');
   let o='',ul=false;
@@ -249,14 +250,14 @@ function ai(){
    const mt=MediaRecorder.isTypeSupported('audio/webm;codecs=opus')?'audio/webm;codecs=opus':'';
    rec=new MediaRecorder(st,mt?{mimeType:mt}:{});chunks=[];
    rec.ondataavailable=e=>chunks.push(e.data);
-   rec.onstop=async()=>{clearTimeout(stopT);st.getTracks().forEach(t=>t.stop());$('#mic').textContent='🎤';
+   rec.onstop=async()=>{clearTimeout(stopT);st.getTracks().forEach(t=>t.stop());$('#mic').innerHTML=MIC;
     const blob=new Blob(chunks,{type:rec.mimeType||'audio/webm'});rec=null;
     $('#ci').placeholder='';busy(1);
     try{const b64=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=no;r.readAsDataURL(blob)});
      const r=await post('/api/transcribe',{audio:b64,mime:blob.type});$('#ci').value=($('#ci').value+' '+r.text).trim()}
     catch(e){$('#ci').value='';$('#ci').placeholder=e.message;busy(0);return}
     busy(0);$('#ci').placeholder='Message…'};
-   rec.start();$('#mic').textContent='⏹';stopT=setTimeout(()=>rec&&rec.stop(),60000)
+   rec.start();$('#mic').innerHTML=STOP;stopT=setTimeout(()=>rec&&rec.stop(),60000)
   }catch(e){$('#ci').placeholder='Mic blocked: '+e.message}}}
 
 /* ---------------- Scripts ---------------- */

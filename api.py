@@ -89,6 +89,10 @@ def handle(method, path, headers, body, client_ip="?"):
             import llm
             llm.TL.task = "chat"
             text = str(data.get("text", ""))
+            if agents.market_ai:  # RSI question -> instant answer from code, skip web search and the AI
+                fa = agents.market_ai.fast_answer(text)
+                if fa:
+                    return _r(200, {"answer": fa, "draw": [], "trace": []})
             ctx = llm.web_context(agents.keys(), text)  # web search is always on (needs one Gemini key)
             text = text + ("\n\n[Web search results, use them for news and outside facts:]\n" + ctx if ctx else "\n\n[Web search was not available: add a Gemini key in Settings]")
             return _r(200, agents.chat(data.get("syms") or str(data.get("sym", "BTCUSDT")).upper(), text, data.get("history"), str(data.get("tf", "15m"))))
@@ -197,6 +201,9 @@ def handle(method, path, headers, body, client_ip="?"):
             return _r(200, backtester.run(**{k: v for k, v in data.items() if k in keep}))
         if p == "/api/news":
             return _r(200, news.headlines(_ask_fn()))
+        if p == "/api/market":
+            import market_live
+            return _r(200, market_live.view())
         if p == "/api/narratives":
             return _r(200, news.narratives())
         if p == "/api/calendar":

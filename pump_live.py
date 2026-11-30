@@ -15,7 +15,9 @@ DCX, DCX_PUB = "https://api.coindcx.com", "https://public.coindcx.com"
 STEP = 300_000
 MAJORS = {"BTC", "ETH", "BNB", "XRP", "SOL", "USDC"}
 ST = {"watch": {}, "on": None, "cycles": 0, "coins": 0, "caught": 0, "last_cycle_s": None, "last_error": "", "recent": [], "last_alert": {}, "selector": SEL.Selector(), "skipped": []}
-U = {"t": 0, "pairs": [], "bn": {}, "bn_vol": {}}  # universe cache (refreshed hourly)
+U = {"t": 0, "pairs": [], "all": [], "bn": {}, "bn_vol": {}}
+HR = {}  # pair -> (time, avg 5m USD volume over ~7 days, 24h low): hourly cache for the big-move watch
+BIGST = {}  # pair -> {"n": alerts today, "px": last alert price, "t": last alert time}  # universe cache (refreshed hourly)
 
 
 def GET(url):
@@ -169,6 +171,7 @@ def refresh_universe():
     except Exception as e:  # liquidity filter is optional
         logging.warning("binance 24h volume failed: %s", e)
         U["bn_vol"] = {}
+    U["all"] = list(pairs)  # unfiltered: the big-move watch also looks at thin coins
     keep = []
     for p in pairs:
         s = bn_symbol(base(p))
@@ -191,6 +194,61 @@ def dcx_candles(pair, n):
         out.append({"t": t, "o": o, "h": h, "l": l, "c": c, "v": v, "q": v * c, "n": None, "tb": None, "oi": None, "fr": None})
     out.sort(key=lambda r: r["t"])
     return out[-n:]
+
+
+def dcx_hourly(pair):
+    """(avg 5m USD volume over the last ~7 days, 24h low) from hourly candles; cached 1 hour"""
+    h = HR.get(pair)
+    if h and time.time() - h[0] < 3600:
+        return h[1], h[2]
+    t1 = int(time.time())
+    d = GET(f"{DCX_PUB}/market_data/candlesticks?pair={pair}&from={t1 - 7 * 86400}&to={t1}&resolution=60&pcode=f")
+    rows = []
+    for k in d["data"] if isinstance(d, dict) else d:
+        t = int(k["time"])
+        rows.append((t * 1000 if t < 1e11 else t, float(k["low"]), float(k["volume"]) * float(k["close"])))
+    rows.sort()
+    rows = rows[:-1] if rows and rows[-1][0] + 3600_000 > time.time() * 1000 else rows  # drop the forming hour
+    if len(rows) < 24:
+        raise ValueError("too little history")
+    avg5 = sum(r[2] for r in rows) / len(rows) / 12
+    low24 = min(r[1] for r in rows[-24:])
+    HR[pair] = (time.time(), avg5, low24)
+    return avg5, low24
+
+
+def big_check(pair, c):
+    """BIG-MOVE WATCH test on closed 5m candles c. -> dict (what to show) or None. Uses only the past."""
+    B = cfg.BIG
+    if not B["big_on"] or len(c) < 14:
+        return None
+    last = c[-1]
+    if last["c"] <= last["o"] or last["q"] < B["big_min_usd"]:
+        return None
+    m1 = (last["c"] / c[-13]["c"] - 1) * 100
+    st = BIGST.get(pair)
+    again = bool(st and time.time() - st["t"] < 86400)
+    if again:  # continuation: already alerted today, wants more % than last time and still some volume
+        if st["n"] >= int(B["big_max_alerts"]) or last["c"] < st["px"] * (1 + B["big_repeat_pct"] / 100):
+            return None
+    elif m1 < B["big_move_1h"]:
+        return None
+    avg5, low24 = dcx_hourly(pair)
+    if avg5 <= 0:
+        return None
+    vx = last["q"] / avg5
+    low = min(low24, min(x["l"] for x in c))
+    up = (last["c"] / low - 1) * 100 if low > 0 else 0
+    if vx < B["big_vol_x"] / (2 if again else 1) or (not again and up > B["big_max_up"]):
+        return None
+    return {"pair": pair, "px": last["c"], "m1": m1, "up": up, "vx": vx, "n": (st["n"] + 1) if again else 1, "t": last["t"]}
+
+
+def big_text(b):
+    ln = [f"🔥 BIG-MOVE WATCH {base(b['pair'])}USDT", f"Price: {b['px']:g}", f"1h change: {b['m1']:+.1f}%", f"Up from 24h low: {b['up']:+.0f}%", f"Volume: {b['vx']:.0f}x normal"]
+    ln.append("Alert #1: early signal" if b["n"] == 1 else f"Alert #{b['n']}: still going, +{cfg.BIG['big_repeat_pct']:g}% or more since last")
+    ln.append("(Candidate only: about 1 in 10 becomes +50%. Check the chart yourself. Not advice)")
+    return "\n".join(ln)
 
 
 def bybit_funding():
@@ -272,12 +330,21 @@ def cycle():
     t0 = time.time()
     cfg.load_saved()
     refresh_universe()
-    n, errors, stage2 = int(cfg.LIVE["klines"]), [0], []
+    n, errors, stage2, bigs = int(cfg.LIVE["klines"]), [0], [], []
+    main_set = set(U["pairs"])
 
     def stage1(pair):
         try:
             c = dcx_candles(pair, n)
             if len(c) < 50:
+                return None
+            try:
+                b = big_check(pair, c)
+                if b:
+                    bigs.append(b)
+            except Exception:
+                pass  # thin/new coin without history: skip it for the watch only
+            if pair not in main_set:
                 return None
             res = S.run_all(c, only=("volume_spike", "price_momentum"))
             hit = [k for k, (b, _) in res.items() if b]
@@ -288,7 +355,7 @@ def cycle():
             return None
 
     with ThreadPoolExecutor(max_workers=int(cfg.LIVE["workers"])) as ex:
-        for r in ex.map(stage1, U["pairs"]):
+        for r in ex.map(stage1, U["all"] or U["pairs"]):
             if r:
                 stage2.append(r)
     ST["last_error"] = f"CoinDCX candles failed for {errors[0]}/{len(U['pairs'])} coins" if U["pairs"] and errors[0] > len(U["pairs"]) / 2 else ""
@@ -306,6 +373,12 @@ def cycle():
             pass
         byb = bybit_funding()
     sent = 0
+    for b in sorted(bigs, key=lambda x: -x["vx"]):  # big-move watch: own feed, no daily cap, no 1-coin selection
+        BIGST[b["pair"]] = {"n": b["n"], "px": b["px"], "t": time.time()}
+        _tg(big_text(b))
+        ST["recent"].insert(0, {"ts": int(time.time() * 1000), "sym": base(b["pair"]), "score": 0, "price": b["px"], "reasons": {"big_move_watch": f"#{b['n']} vol {b['vx']:.0f}x, 1h {b['m1']:+.0f}%"}})
+        ST["big_n"] = ST.get("big_n", 0) + 1
+        sent += 1
     cands = []  # coins whose sensors + garbage filters agree right now
     for pair, c, hit, mine in stage2:
         for name, note in mine.items():  # your own setups (pump_custom.py): alert on their own
