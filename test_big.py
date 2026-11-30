@@ -51,3 +51,22 @@ assert L.big_check("B-AAA_USDT", c3) is None
 assert cfg.apply({"BIG": {"big_vol_x": 10}}) == [] and cfg.BIG["big_vol_x"] == 10 and cfg.apply({"BIG": {"big_vol_x": 0}})
 cfg.reset()
 print("BIG-MOVE WATCH: ALL TESTS PASSED (fake data only)")
+
+
+def test_fast_lane():
+    import pump_live as P
+    P.BIGST.clear()
+    rows = [
+        {"sym": "FIGHT", "px": 0.02, "c5": 4.5, "c15": 9.0, "c60": 12.0, "vx": 7.0, "up_lo": 14.0, "q1": 60000, "q24": 900000},  # moving now, near low
+        {"sym": "OLD", "px": 1.0, "c5": 0.1, "c15": 0.5, "c60": 80.0, "vx": 9.0, "up_lo": 90.0, "q1": 90000, "q24": 9e6},       # already ran
+        {"sym": "THIN", "px": 1.0, "c5": 6.0, "c15": 9.0, "c60": 9.0, "vx": 1.5, "up_lo": 5.0, "q1": 90000, "q24": 9e6},       # no volume
+    ]
+    got = P.fast_alerts(rows)
+    assert [b["sym"] for b in got] == ["FIGHT"], got
+    assert "FAST MOVE FIGHTUSDT" in P.fast_text(got[0])
+    P.BIGST["B-FIGHT_USDT"] = {"n": 1, "px": 0.02, "t": __import__("time").time()}
+    assert P.fast_alerts(rows) == []             # same price: no repeat
+    rows[0].update(px=0.0225, c5=2.0)
+    assert P.fast_alerts(rows)[0]["n"] == 2      # +12% since last alert: continuation
+    P.BIGST.clear()
+test_fast_lane(); print('fast lane ok')

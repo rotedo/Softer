@@ -336,6 +336,65 @@ def explain(pair, text):
         logging.warning("pump explain failed: %s", ex)
 
 
+def fast_alerts(rows):
+    """FAST LANE: looks at the live board (includes the candle still forming, refreshed every ~75 s) instead of waiting for a closed 5m candle.
+    A coin is flagged when it is moving NOW with real volume and is still near its 24h low. Returns list of dicts."""
+    B, out, now = cfg.BIG, [], time.time()
+    for r in rows:
+        try:
+            c5, c15, c60, vx, lo, q1, q24 = r.get("c5"), r.get("c15"), r.get("c60"), r.get("vx"), r.get("up_lo"), r.get("q1") or 0, r.get("q24") or 0
+            if None in (c15, c60, lo) or vx is None or q24 < 100000:
+                continue
+            key = "B-" + r["sym"] + "_USDT"
+            st = BIGST.get(key)
+            if st and now - st["t"] < 86400:
+                if st["n"] >= int(B["big_max_alerts"]) or r["px"] < st["px"] * (1 + B["big_repeat_pct"] / 100) or (c5 or 0) <= 0:
+                    continue
+                n = st["n"] + 1
+            else:
+                fire = (c15 >= B["fast_move_15m"] or (c5 or 0) >= B["fast_move_5m"]) and vx >= B["fast_vol_x"] and q1 >= B["fast_min_usd"] and lo <= B["big_max_up"] + B["fast_move_15m"]
+                if not fire:
+                    continue
+                n = 1
+            out.append({"pair": key, "sym": r["sym"], "px": r["px"], "c5": c5, "c15": c15, "c60": c60, "vx": vx, "up": lo, "q1": q1, "n": n})
+        except Exception:
+            continue
+    return sorted(out, key=lambda x: -(x["c15"] or 0))
+
+
+def fast_text(b):
+    ln = [f"\U0001F525 FAST MOVE {b['sym']}USDT", f"Price: {b['px']:g}", f"Last 5m: {b['c5']:+.1f}% | 15m: {b['c15']:+.1f}% | 1h: {b['c60']:+.1f}%", f"Up from 24h low: {b['up']:+.0f}%", f"Hour volume: {b['vx']:.1f}x normal (${b['q1']:,.0f})"]
+    ln.append("Alert #1: moving right now" if b["n"] == 1 else f"Alert #{b['n']}: still going, +{cfg.BIG['big_repeat_pct']:g}% or more since last")
+    ln.append("(Candidate only. Check the chart yourself. Not advice)")
+    return "\n".join(ln)
+
+
+def fast_run():
+    """background thread: every ~45 s while the scanner is ON"""
+    import market_live as M
+    seeded = False
+    while True:
+        time.sleep(45)
+        try:
+            if not (is_on() and cfg.BIG["big_on"] and cfg.BIG["fast_on"]):
+                continue
+            v = M.view()  # also keeps the live board refreshing
+            if v["warming"] or M.ST["cycles"] < 1:
+                continue
+            if not seeded:  # first look after start: remember what is already moving, do not alert on old moves
+                seeded = True
+                for b in fast_alerts(v["rows"]):
+                    BIGST[b["pair"]] = {"n": 1, "px": b["px"], "t": time.time()}
+                continue
+            for b in fast_alerts(v["rows"]):
+                BIGST[b["pair"]] = {"n": b["n"], "px": b["px"], "t": time.time()}
+                _tg(fast_text(b))
+                ST["recent"].insert(0, {"ts": int(time.time() * 1000), "sym": b["sym"], "score": 0, "price": b["px"], "reasons": {"fast_move": f"#{b['n']} 15m {b['c15']:+.0f}%, vol {b['vx']:.1f}x"}})
+                ST["big_n"] = ST.get("big_n", 0) + 1
+        except Exception as e:
+            ST["last_error"] = f"fast lane: {type(e).__name__}: {e}"[:160]
+
+
 def cycle():
     """one pass over the whole universe. -> number of alerts"""
     t0 = time.time()
@@ -376,13 +435,6 @@ def cycle():
         w["seen"], w["sensors"] = now, hit
     for p in [p for p, w in ST["watch"].items() if now - w["seen"] > WATCH_MIN * 60]:
         del ST["watch"][p]
-    fund, byb = {}, {}
-    if any(hit for _, _, hit, _ in stage2):
-        try:
-            fund = {r["symbol"]: float(r["lastFundingRate"]) for r in D.HTTP(D.BASE + "/fapi/v1/premiumIndex")}
-        except Exception:
-            pass
-        byb = bybit_funding()
     sent = 0
     for b in sorted(bigs, key=lambda x: -x["vx"]):  # big-move watch: own feed, no daily cap, no 1-coin selection
         BIGST[b["pair"]] = {"n": b["n"], "px": b["px"], "t": time.time()}
@@ -390,6 +442,13 @@ def cycle():
         ST["recent"].insert(0, {"ts": int(time.time() * 1000), "sym": base(b["pair"]), "score": 0, "price": b["px"], "reasons": {"big_move_watch": f"#{b['n']} vol {b['vx']:.0f}x, 1h {b['m1']:+.0f}%"}})
         ST["big_n"] = ST.get("big_n", 0) + 1
         sent += 1
+    fund, byb = {}, {}
+    if any(hit for _, _, hit, _ in stage2):
+        try:
+            fund = {r["symbol"]: float(r["lastFundingRate"]) for r in D.HTTP(D.BASE + "/fapi/v1/premiumIndex")}
+        except Exception:
+            pass
+        byb = bybit_funding()
     cands = []  # coins whose sensors + garbage filters agree right now
     for pair, c, hit, mine in stage2:
         for name, note in mine.items():  # your own setups (pump_custom.py): alert on their own
@@ -450,6 +509,7 @@ def cycle():
 async def loop():
     """runs 24x7 with the server; scans only while ON"""
     cfg.load_saved()
+    threading.Thread(target=fast_run, daemon=True, name="fast-lane").start()
     while True:
         now = time.time()
         nxt = (int(now // 300) + 1) * 300 + float(cfg.LIVE["delay_s"])
