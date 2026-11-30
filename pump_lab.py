@@ -361,6 +361,9 @@ def swing(job, multi=False):
     if multi and job.get("report") == "big":
         import pump_big
         return pump_big.run_big(his, uni, folds, notes)
+    if multi and job.get("report") == "early":
+        import pump_early
+        return pump_early.run_early(his, uni, folds, notes)
     if multi and job.get("report") == "narr":
         import pump_narr
         return pump_narr.run_narr(his, uni, folds, notes)

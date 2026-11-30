@@ -1,1 +1,1 @@
-{"name": "narr5m", "mode": "multi", "report": "narr", "tf_bars": 1, "days": 60, "end": "2026-11-26", "his_days": 45, "his": ["O", "VELVET", "ONE", "FET", "BIGTIME", "CFG", "INIT", "HAEDAL", "BLUR", "BULLA", "EVAA", "MMT", "PORTAL", "LISTA", "ICNT"]}
+{"name": "early5m", "mode": "multi", "report": "early", "tf_bars": 1, "days": 60, "end": "2026-11-30", "his_days": 45, "his": ["O", "VELVET", "ONE", "FET", "BIGTIME", "CFG", "INIT", "HAEDAL", "BLUR", "BULLA", "EVAA", "MMT", "PORTAL", "LISTA", "ICNT", "FIGHT", "LYN", "ARIA"]}
