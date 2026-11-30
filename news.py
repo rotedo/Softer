@@ -87,7 +87,53 @@ def narratives():
             mc, ch = x.get("market_cap"), x.get("market_cap_change_24h")
             if not mc or ch is None or mc < 5e7:
                 continue
-            out.append({"name": x.get("name"), "chg": round(ch, 2), "mcap": mc, "vol": x.get("volume_24h"), "top": (x.get("top_3_coins_id") or [])[:3]})
+            out.append({"id": x.get("id"), "name": x.get("name"), "chg": round(ch, 2), "mcap": mc, "vol": x.get("volume_24h"), "top": (x.get("top_3_coins_id") or [])[:3]})
         out.sort(key=lambda r: -r["chg"])
         return out[:40]
     return _cached("narr", 600, f)
+
+
+def narr_coins(rows, top_n=6, per=6):
+    """Top narratives -> coins listed on CoinDCX (rows = market_live rows) that look early: volume rising, not yet far above the 24h low.
+    Information only: a narrative being hot does not make a coin pump."""
+    def f():
+        out = []
+        have = {r["sym"].upper().lstrip("1000000").lstrip("1000"): r for r in rows}
+        for n in [x for x in (narratives() if isinstance(narratives(), list) else []) if x.get("id") and x["chg"] > 0][:top_n]:
+            try:
+                d = json.loads(_get(f"https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&category={n['id']}&order=volume_desc&per_page=60&page=1", 12))
+            except Exception:
+                continue
+            cs = []
+            for c in d:
+                r = have.get((c.get("symbol") or "").upper())
+                if not r or r.get("c60") is None:
+                    continue
+                score = (r.get("vx") or 0) * 1.0 + max(0, r["c60"]) * 0.5 + max(0, r.get("f1") or 0) / max(r.get("q24") or 1, 1) * 20
+                late = (r.get("up_lo") or 0) > 60
+                cs.append({"sym": r["sym"], "c60": r["c60"], "c1440": r.get("c1440"), "vx": r.get("vx"), "up_lo": r.get("up_lo"), "late": late, "score": round(score, 2)})
+            cs.sort(key=lambda z: (z["late"], -z["score"]))
+            out.append({"name": n["name"], "chg": n["chg"], "coins": cs[:per]})
+            time.sleep(2.2)
+        return out
+    return _cached("narr_coins", 900, f)
+
+
+def context(question=""):
+    """Plain-text news notes for the AI, no Gemini and no key needed: headlines + hot narratives + CoinGecko trending"""
+    def f():
+        lines = []
+        h = headlines(None)
+        if isinstance(h, list):
+            lines += ["News: " + x["title"] for x in h[:8]]
+        n = narratives()
+        if isinstance(n, list):
+            lines += ["Hot narratives (24h cap change): " + ", ".join(f"{x['name']} {x['chg']:+.1f}%" for x in n[:8])]
+        try:
+            t = json.loads(_get("https://api.coingecko.com/api/v3/search/trending", 10))
+            lines.append("CoinGecko trending: " + ", ".join(c["item"]["symbol"] for c in t.get("coins", [])[:10]))
+        except Exception:
+            pass
+        return "\n".join(lines)
+    r = _cached("ctx", 600, f)
+    return r if isinstance(r, str) else ""

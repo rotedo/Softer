@@ -38,3 +38,10 @@ SCALE CORRECTION: in filter5m/daily5m/big5m tables the per-group "/day" = rate f
 3. Project/fundamentals layer (new listings, funding, unlocks) as info only, never a promise.
 4. Blind test #2, wait-for-retest alert, watch-coin exit pings (see old ideas), forward test watch-only (Live ON) for 3-4 alerts. Final C+D test only on "फाइनल चलाओ".
 5. Ask his unfinished "एक और चीज़".
+
+## UPDATE 12 (2026-11-30)
+- User's live alerts all failed (10-20% moves, never the +162% coin). Root cause: old filters (3 sensors incl. Binance OI, $2M volume floor, 1 coin per cycle, 3/day, 1 alert per coin per day, max_run 15%) only pass fast spikes. FIX pushed: BIG-MOVE WATCH feed in pump_live.py (separate Telegram alert, config section BIG in Settings, repeat alerts while a coin keeps rising). Tested on FAKE data only; real-data precision still ~10% (+50%/3d). Old PUMP ALERT still ON.
+- Zip from user had RSI scanner (market_ai.py) + Telegram bot (tg_bot.py) + new icon: merged.
+- Chat: open questions now go to market_assistant.py (live board of all CoinDCX coins + narratives + news, one AI call, any provider); old tool analyst only for levels/liquidation words. Chat runs as a server job (/api/chat -> job id, /api/chat/job), app polls, survives closing the app. Gemini no longer needed (web_context = news.context; voice = browser SpeechRecognition).
+- New: market_live.py (/api/market, 5m..24h change, volume x, candle flow), live Market board + Market flow screens, native Pump screens inside the app, /api/narr/coins (coins to watch inside hot narratives), pump_narr.py lab report (job narr5m pushed: result in lab_results/narr5m.md).
+- OmniRoute (diegosouzapw/OmniRoute, MIT, Node gateway at localhost:20128, MITM component, '11.3B/month' counts ended offers; ~90M real) NOT installed: user has no terminal. Free provider keys can be pasted directly in Settings > AI keys (Groq, OpenRouter, Cerebras via Other).

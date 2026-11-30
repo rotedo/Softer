@@ -7,6 +7,9 @@ HEALTH = lambda: {}  # web.py replaces this with its snapshot()
 J = "application/json"
 
 
+_JOBS = {}
+
+
 def _r(code, obj, hdr=None):
     return code, J, json.dumps(obj, default=str).encode(), hdr or {}
 
@@ -85,17 +88,30 @@ def handle(method, path, headers, body, client_ip="?"):
             import llm
             llm.TL.task = "voice"
             return _r(200, {"text": llm.transcribe(agents.keys(), str(data.get("audio", "")), str(data.get("mime") or "audio/webm"))})
+        if p == "/api/chat/job":  # the answer keeps being written on the server even if the app is closed; the app asks again later
+            j = _JOBS.get(_q(qs, "id", ""))
+            return _r(200, j if j else {"state": "gone"})
         if p == "/api/chat" and method == "POST":
-            import llm
-            llm.TL.task = "chat"
-            text = str(data.get("text", ""))
-            if agents.market_ai:  # RSI question -> instant answer from code, skip web search and the AI
-                fa = agents.market_ai.fast_answer(text)
-                if fa:
-                    return _r(200, {"answer": fa, "draw": [], "trace": []})
-            ctx = llm.web_context(agents.keys(), text)  # web search is always on (needs one Gemini key)
-            text = text + ("\n\n[Web search results, use them for news and outside facts:]\n" + ctx if ctx else "\n\n[Web search was not available: add a Gemini key in Settings]")
-            return _r(200, agents.chat(data.get("syms") or str(data.get("sym", "BTCUSDT")).upper(), text, data.get("history"), str(data.get("tf", "15m"))))
+            import uuid, time as _tm
+            jid = uuid.uuid4().hex[:12]
+            for k in [k for k, v in _JOBS.items() if _tm.time() - v["t"] > 3600]:
+                _JOBS.pop(k, None)
+            _JOBS[jid] = {"state": "run", "t": _tm.time()}
+
+            def work(d=dict(data)):
+                try:
+                    import llm
+                    llm.TL.task = "chat"
+                    text = str(d.get("text", ""))
+                    r = agents.chat(d.get("syms") or str(d.get("sym", "BTCUSDT")).upper(), text, d.get("history"), str(d.get("tf", "15m")))
+                    _JOBS[jid].update(state="done", result=r)
+                except Exception as e:
+                    _JOBS[jid].update(state="error", error=f"{type(e).__name__}: {e}"[:300])
+            threading.Thread(target=work, daemon=True).start()
+            return _r(200, {"job": jid})
+        if p == "/api/narr/coins":
+            import market_live
+            return _r(200, news.narr_coins(market_live.view()["rows"]))
         if p == "/api/keys":
             if method == "POST":
                 return _r(200, {"id": store.gemini_key_save(data)})

@@ -191,17 +191,12 @@ def complete(entries, system, text, json_mode=False, timeout=40):
 
 
 def web_context(entries, question, timeout=40):
-    """Google-search results as plain notes, for ANY provider: Gemini does the searching, the answer is then written by whichever AI you use"""
-    gem = [e for e in entries if (e.get("provider") or detect(e["key"])) == "gemini"]
-    if not gem:
-        return ""
-    TL.search = True
+    """Outside facts for ANY provider without Gemini: recent headlines, hot narratives and trending coins from free public sources"""
     try:
-        return complete(gem, "You are a news researcher. Use Google Search. Give the latest relevant facts and news with dates in 8 short bullet lines. No opinions.", question[:500], timeout=timeout)[:2500]
+        import news
+        return news.context(question)
     except Exception:
         return ""
-    finally:
-        TL.search = False
 
 
 def transcribe(entries, audio_b64, mime="audio/webm", timeout=60):

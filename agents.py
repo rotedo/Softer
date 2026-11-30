@@ -198,6 +198,13 @@ def chat(sym, text, history=None, tf="15m"):
     ks = keys()
     if not ks:
         return {"answer": "No AI key yet: open Settings and paste any key (Gemini, Claude, ChatGPT...).", "draw": [], "trace": []}
+    try:  # open questions (suggest coins, memes, narratives, what to watch) -> plain assistant on the live board of ALL coins
+        import market_assistant as MA
+        if not MA.wants_analyst(str(text)):
+            return MA.answer(ks, str(text), history)
+    except Exception as e:
+        import logging
+        logging.warning("market assistant failed, using the analyst: %s", e)
     hist = "\n".join(f"{'USER' if h.get('role') == 'user' else 'ASSISTANT'}: {str(h.get('text', ''))[:600]}" for h in (history or [])[-6:] if isinstance(h, dict))
     if isinstance(sym, list):
         sym = ", ".join(_sym({"sym": x}) for x in sym[:40]) if sym else "BTCUSDT"
