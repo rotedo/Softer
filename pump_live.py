@@ -69,6 +69,112 @@ def _jsave():
         pass
 
 
+# 24h ALERT INBOX: every alert (big-move A/B + continuation, fast lane, old sensor pipeline) is kept for 24 hours, then auto-deleted.
+# Only the alert row is stored (small), never candles. Saved in the app database (store.kv key 'pump_inbox'), same way as JOURNAL.
+INBOX = []
+ILOADED = [False]
+IL = threading.Lock()
+INBOX_TTL_MS = 24 * 3600 * 1000
+
+
+def _iload():
+    if not ILOADED[0]:
+        ILOADED[0] = True
+        try:
+            import store
+            INBOX[:] = store.kv_get("pump_inbox", []) or []
+        except Exception:
+            pass
+
+
+def _isave():  # caller holds IL
+    try:
+        import store
+        store.kv_set("pump_inbox", INBOX)
+    except Exception:
+        pass
+
+
+def _iprune(now_ms):  # caller holds IL
+    INBOX[:] = [e for e in INBOX if now_ms - e["ts"] < INBOX_TTL_MS]
+
+
+def inbox_add(pair, px, trig, vx, m1, up, sensors, n=1, from_t=None):
+    """one inbox row per alert. trig: A / B (big-move watch), F (fast lane), S (old sensor pipeline). n: alert number (>1 = continuation).
+    from_t: start (ms) of the first candle that counts for the 'max % reached afterwards'. Never raises: the inbox can not stop an alert."""
+    try:
+        _iload()
+        ts = int(time.time() * 1000)
+        r1 = lambda v: None if v is None else round(float(v), 1)
+        with IL:
+            _iprune(ts)
+            i = ts
+            while any(e["id"] == i for e in INBOX):
+                i += 1
+            INBOX.insert(0, {"id": i, "ts": ts, "pair": pair, "sym": base(pair), "price": px, "trig": trig, "n": int(n), "vx": r1(vx), "m1": r1(m1), "up": r1(up),
+                             "sensors": list(sensors), "max_pct": 0.0, "from": int(from_t or ts // STEP * STEP), "tick": False})
+            del INBOX[500:]
+            _isave()
+    except Exception as e:
+        logging.warning("inbox add failed: %s", e)
+
+
+def inbox_follow():
+    """every cycle: delete entries older than 24h and raise 'max % reached afterwards' from the closed 5m candles after each alert (one fetch per coin)"""
+    _iload()
+    now = time.time() * 1000
+    with IL:
+        _iprune(now)
+        todo = [(e["id"], e["pair"], e["price"], e["from"], e["ts"]) for e in INBOX]
+    by = {}
+    for t in todo:
+        by.setdefault(t[1], []).append(t)
+    new = {}
+    for pair, rows in by.items():
+        try:
+            c = dcx_candles(pair, min(300, int((now - min(r[4] for r in rows)) // STEP) + 4))
+        except Exception:
+            continue
+        for i, _, p0, frm, _ in rows:
+            hs = [x["h"] for x in c if x["t"] >= frm]
+            if hs and p0 > 0:
+                new[i] = round(max(0.0, (max(hs) / p0 - 1) * 100), 1)
+    with IL:
+        ch = False
+        for e in INBOX:
+            if e["id"] in new and new[e["id"]] > e["max_pct"]:
+                e["max_pct"], ch = new[e["id"]], True
+        if ch:
+            _isave()
+
+
+def inbox_tick(i, on=True):
+    """owner marks (or un-marks) an alert as 'really pumped'. -> True if the entry still exists"""
+    _iload()
+    with IL:
+        for e in INBOX:
+            if e["id"] == int(i):
+                e["tick"] = bool(on)
+                _isave()
+                return True
+    return False
+
+
+def inbox_view(day_start_ms=None):
+    """entries (newest first) + hit-rate of today: alerts today vs ticked. day_start_ms = start of the owner's day (the app sends it; default = server midnight)"""
+    _iload()
+    now = time.time() * 1000
+    if day_start_ms is None:
+        lt = time.localtime()
+        day_start_ms = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1)) * 1000
+    with IL:
+        _iprune(now)
+        items = [{k: v for k, v in e.items() if k != "from"} for e in INBOX]
+    today = [e for e in items if e["ts"] >= day_start_ms]
+    tk = sum(1 for e in today if e["tick"])
+    return {"items": items, "stats": {"today": len(today), "ticked": tk, "rate": round(100 * tk / len(today), 1) if today else None, "total": len(items), "ticked_total": sum(1 for e in items if e["tick"])}}
+
+
 def diagnose(rec, peak, peak_min, trough, trough_min, end):
     """plain-words verdict. -> (verdict RIGHT/WRONG, reason text). Uses only what was recorded at alert time + the price path after it."""
     hit = cfg.EVAL["hit_pct"]
@@ -391,6 +497,7 @@ def fast_run():
                 _tg(fast_text(b))
                 ST["recent"].insert(0, {"ts": int(time.time() * 1000), "sym": b["sym"], "score": 0, "price": b["px"], "reasons": {"fast_move": f"#{b['n']} 15m {b['c15']:+.0f}%, vol {b['vx']:.1f}x"}})
                 ST["big_n"] = ST.get("big_n", 0) + 1
+                inbox_add(b["pair"], b["px"], "F", b["vx"], b["c60"], b["up"], (["continuation"] if b["n"] > 1 else []) + ["fast_move"], b["n"])
         except Exception as e:
             ST["last_error"] = f"fast lane: {type(e).__name__}: {e}"[:160]
 
@@ -441,6 +548,8 @@ def cycle():
         _tg(big_text(b))
         ST["recent"].insert(0, {"ts": int(time.time() * 1000), "sym": base(b["pair"]), "score": 0, "price": b["px"], "reasons": {"big_move_watch": f"#{b['n']} vol {b['vx']:.0f}x, 1h {b['m1']:+.0f}%"}})
         ST["big_n"] = ST.get("big_n", 0) + 1
+        inbox_add(b["pair"], b["px"], b["why"], b["vx"], b["m1"], b["up"],
+                  (["continuation"] if b["n"] > 1 else []) + (["big_vol_1h", "move_1h"] if b["why"] == "B" else ["big_vol_5m", "move_1h"]), b["n"], b["t"] + STEP)
         sent += 1
     fund, byb = {}, {}
     if any(hit for _, _, hit, _ in stage2):
@@ -492,6 +601,13 @@ def cycle():
                            "feat": {"imb": imb, "run": round((c[-1]["c"] / low - 1) * 100, 1), "fr": c[-1].get("fr"), "strength": strength, "linked": linked}})
         del JOURNAL[100:]
         _jsave()
+        try:
+            h = HR.get(pair)  # volume multiple / distance from 24h low only if the hourly cache already has this coin
+            lo = min(h[2], min(x["l"] for x in c)) if h else None
+            inbox_add(pair, c[-1]["c"], "S", (c[-1]["q"] / h[1]) if h and h[1] > 0 else None, (c[-1]["c"] / c[-13]["c"] - 1) * 100 if len(c) > 13 else None,
+                      (c[-1]["c"] / lo - 1) * 100 if lo else None, list(reasons), 1, c[-1]["t"] + STEP)
+        except Exception as e:
+            logging.warning("inbox (sensor alert) failed: %s", e)
         ST["caught"] += 1
         sent += 1
         threading.Thread(target=explain, args=(pair, text), daemon=True).start()
@@ -500,6 +616,10 @@ def cycle():
         follow_up()
     except Exception as e:
         logging.warning("journal follow-up failed: %s", e)
+    try:
+        inbox_follow()
+    except Exception as e:
+        logging.warning("inbox follow-up failed: %s", e)
     ST["cycles"] += 1
     ST["coins"] = len(U["pairs"])
     ST["last_cycle_s"] = round(time.time() - t0, 1)

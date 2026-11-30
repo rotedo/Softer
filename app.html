@@ -144,9 +144,9 @@ html,body{overscroll-behavior-y:contain}
 <script>
 const MIC='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',STOP='<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>';
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const IC={home:'<path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/>',board:'<path d="M5 20V11M12 20V4M19 20v-6"/>',flow:'<path d="M4 7h11l-3-3M20 17H9l3 3"/>',narr:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/>',ai:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 17v4M17 19h4"/>',scripts:'<path d="M8 6l-5 6 5 6M16 6l5 6-5 6"/>',pump:'<path d="M3 12h4l3-7 4 14 3-7h4"/>',scan:'<path d="M3 17c3-8 5 2 9-5s5 2 9-6"/>',lab:'<path d="M9 3v6L4 19a1.5 1.5 0 001.3 2h13.4a1.5 1.5 0 001.3-2L15 9V3M8 3h8"/>',settings:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',warn:'<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>'};
+const IC={home:'<path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/>',board:'<path d="M5 20V11M12 20V4M19 20v-6"/>',flow:'<path d="M4 7h11l-3-3M20 17H9l3 3"/>',narr:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/>',ai:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 17v4M17 19h4"/>',scripts:'<path d="M8 6l-5 6 5 6M16 6l5 6-5 6"/>',pump:'<path d="M3 12h4l3-7 4 14 3-7h4"/>',inbox:'<path d="M4 13l2-8h12l2 8v6H4zM4 13h5l1 2h4l1-2h5"/>',scan:'<path d="M3 17c3-8 5 2 9-5s5 2 9-6"/>',lab:'<path d="M9 3v6L4 19a1.5 1.5 0 001.3 2h13.4a1.5 1.5 0 001.3-2L15 9V3M8 3h8"/>',settings:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',warn:'<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>'};
 const ico=(n,z)=>'<svg class="ico" width="'+(z||20)+'" height="'+(z||20)+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+IC[n]+'</svg>';
-const NAV=[['home','home','Dashboard'],['board','board','Market board'],['flow','flow','Money flow'],['scan','scan','Pattern screener'],['narr','narr','Narratives'],['ai','ai','AI'],['scripts','scripts','Scripts'],['pump','pump','Pump system'],['lab','lab','Lab results'],['settings','settings','Settings']];
+const NAV=[['home','home','Dashboard'],['board','board','Market board'],['flow','flow','Money flow'],['scan','scan','Pattern screener'],['narr','narr','Narratives'],['ai','ai','AI'],['scripts','scripts','Scripts'],['pump','pump','Pump system'],['inbox','inbox','Alert Inbox'],['lab','lab','Lab results'],['settings','settings','Settings']];
 let TAB='home',HIST=[],TIMER=null,EDIT=null,NSORT='hot';
 async function api(p,o={}){const r=await fetch(p,Object.assign({credentials:'same-origin',headers:{}},o));
   if(r.status===401){login();throw new Error('login required')}
@@ -180,7 +180,7 @@ function drawerPaint(){$('#dm').innerHTML=NAV.map(n=>`<button class="opt ${n[0]=
 function setMain(h){const m=$('#m');m.innerHTML=h;m.classList.remove('enter');void m.offsetWidth;m.classList.add('enter');m.scrollTop=0}
 function show(t){clearInterval(TIMER);busy(0);
  TAB=t;$('#title').textContent=NAV.find(n=>n[0]==t)[2];drawerPaint();
- ({home,board,flow,scan,narr,ai,scripts,pump,lab,settings})[t]()}
+ ({home,board,flow,scan,narr,ai,scripts,pump,inbox,lab,settings})[t]()}
 $('#openMenu').onclick=()=>{drawerPaint();menu(true)};$('#closeMenu').onclick=()=>menu(false);$('#scrim').onclick=()=>menu(false);
 
 /* ---------------- Dashboard ---------------- */
@@ -334,6 +334,29 @@ async function lab(){
   setMain(`<div class="card"><h3>Backtest results</h3><small>Every test the lab ran on real data. Newest first. Tap one to read it.</small>${d.files.map(f=>`<div class="al" data-lf="${esc(f.name)}" style="cursor:pointer"><b class="grow">${esc(f.name.replace('.md',''))}</b><small>${tm(f.mtime)}</small></div>`).join('')||'<div class="dim">No results yet.</div>'}</div><div id="lt"></div>`);
   document.querySelectorAll('[data-lf]').forEach(el=>el.onclick=async()=>{$('#lt').innerHTML='<div class="card">'+loadBox('')+'</div>';try{const r=await api('/api/lab?f='+encodeURIComponent(el.dataset.lf));$('#lt').innerHTML='<div class="card"><h3>'+esc(r.name)+'</h3><pre style="max-height:none">'+esc(r.text)+'</pre></div>';$('#lt').scrollIntoView({behavior:'smooth'})}catch(e){$('#lt').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}})
  }catch(e){setMain('<div class="card bad">'+esc(e.message)+'</div>')}}
+
+/* ---------------- 24h Alert Inbox ---------------- */
+function inbox(){
+ setMain('<div id="ibx">'+skRows(4)+'</div>');
+ const d0=new Date();d0.setHours(0,0,0,0);
+ const sg=v=>v==null?'-':(v>=0?'+':'')+v+'%';
+ const load=async()=>{try{const d=await api('/api/inbox?day='+d0.getTime());if(TAB!='inbox'||!$('#ibx'))return;const s=d.stats;
+  $('#ibx').innerHTML=`<div class="card"><h3>24h Alert Inbox</h3><small>हर अलर्ट 24 घंटे रहता है, फिर अपने आप delete। जो coin सच में pump हुआ उस पर ✓ लगाओ।</small>
+   <div class="grid2" style="margin:10px 0 0"><div class="card" style="text-align:center;margin:0"><div class="big">${s.today}</div><small>alerts today</small></div><div class="card" style="text-align:center;margin:0"><div class="big">${s.ticked}</div><small>ticked</small></div></div>
+   <div class="dr" style="margin-top:10px"><span>Hit-rate today</span><b>${s.rate==null?'-':s.rate+'%'}</b></div>
+   <div class="dr"><span>Last 24h (all)</span><b>${s.ticked_total} / ${s.total}</b></div>
+   <small>Trigger: A = 5m volume, B = 1h volume, F = fast lane, S = old sensors</small></div>`
+   +(d.items.map(e=>`<div class="card"><div class="row" style="align-items:center"><button class="b ${e.tick?'p':''}" data-tk="${e.id}" data-on="${e.tick?0:1}" aria-label="pumped">✓</button><b class="grow" style="margin-left:8px">${esc(e.sym)}USDT</b><span class="pill">${esc(e.trig)}${e.n>1?' #'+e.n:''}</span></div>
+    <small>${tm(e.ts)}</small>
+    <div class="dr"><span>Price at alert</span><b>${esc(e.price)}</b></div>
+    <div class="dr"><span>Volume</span><b>${e.vx==null?'-':e.vx+'x'}</b></div>
+    <div class="dr"><span>1h move</span><b>${sg(e.m1)}</b></div>
+    <div class="dr"><span>From 24h low</span><b>${sg(e.up)}</b></div>
+    <div class="dr"><span>Max after alert</span><b>${sg(e.max_pct)}</b></div>
+    <div class="dr"><span>Sensors</span><b>${esc((e.sensors||[]).join(', ').replace(/_/g,' '))}</b></div></div>`).join('')||'<div class="card dim">अभी कोई अलर्ट नहीं।</div>');
+  document.querySelectorAll('[data-tk]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await post('/api/inbox/tick',{id:+b.dataset.tk,on:b.dataset.on=='1'});load()}catch(e){b.disabled=false}})
+ }catch(e){if($('#ibx'))$('#ibx').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}};
+ load();TIMER=setInterval(load,60000)}
 
 /* ---------------- Pump system (inside the app) ---------------- */
 let PT='lv';const GR={a:[],b:[]};

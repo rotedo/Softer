@@ -257,6 +257,12 @@ def handle(method, path, headers, body, client_ip="?"):
                 return _r(200, {"name": f, "text": open(os.path.join(d, f), encoding="utf-8", errors="replace").read()[:200000]})
             fs = sorted(((os.path.getmtime(os.path.join(d, x)), x) for x in os.listdir(d) if x.endswith(".md")), reverse=True) if os.path.isdir(d) else []
             return _r(200, {"files": [{"name": x, "mtime": int(t * 1000)} for t, x in fs]})
+        if p == "/api/inbox":  # 24h Alert Inbox (pump_live.INBOX); ?day=<ms of the owner's local midnight> for the daily hit-rate
+            import pump_live as PL
+            return _r(200, PL.inbox_view(_q(qs, "day", None, float)))
+        if p == "/api/inbox/tick" and method == "POST":
+            import pump_live as PL
+            return _r(200, {"ok": PL.inbox_tick(data.get("id", 0), data.get("on", True))})
         if p == "/api/narratives":
             return _r(200, news.narratives())
         if p == "/api/calendar":
