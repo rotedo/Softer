@@ -7,7 +7,7 @@ import json, threading, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 DCX, DCX_PUB = "https://api.coindcx.com", "https://public.coindcx.com"
-STEP, KEEP = 300, 300          # seconds per candle, candles kept per coin (300 = 25h)
+STEP, KEEP = 300, 720          # seconds per candle, candles kept per coin (720 = 2.5 days, enough for the Draw & Scan history check)
 REFRESH_S, IDLE_S, WORKERS = 75, 600, 8
 TF = {"c5": 1, "c15": 3, "c30": 6, "c60": 12, "c240": 48, "c1440": 288}  # candles back
 ST = {"rows": [], "t": 0, "err": "", "coins": 0, "total": 0, "cycles": 0, "last_view": 0, "running": False, "cycle_s": None}

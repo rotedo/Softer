@@ -126,6 +126,9 @@ table.bt .sc{position:sticky;left:0;text-align:left;background:var(--surface);z-
 pre{white-space:pre-wrap;word-break:break-word;font:12px/1.45 ui-monospace,Menlo,monospace;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0 0;max-height:46vh;overflow:auto}
 .msg{margin-top:8px;font-size:13px;min-height:18px}
 .cd{display:inline-block;margin:3px 4px 0 0;padding:4px 10px;border-radius:99px;background:var(--sk);font-size:12.5px;font-weight:600}.cd.late{opacity:.55}
+canvas.pad{width:100%;height:150px;background:#fff;border:1px solid var(--line);border-radius:10px;touch-action:none;margin-top:8px}
+.fr{display:flex;align-items:center;gap:8px;padding:7px 0;font-size:13px;animation:up .35s both}.fr b{width:54px;color:#E8ECEA}.fb{flex:1;height:10px;background:#23282B;border-radius:3px;overflow:hidden}.fb i{display:block;height:100%;border-radius:3px}.fr span{min-width:64px;text-align:right;color:#C9CDCB;font-variant-numeric:tabular-nums}.fr .fc{min-width:56px;color:#8A9490}.fr em{font-style:normal;font-size:10px;background:#E8ECEA;color:#16191B;border-radius:99px;padding:1px 7px;font-weight:700}
+html,body{overscroll-behavior-y:contain}
 #lg{position:fixed;inset:0;z-index:99;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px}
 </style></head><body>
 <div class="app" id="app">
@@ -140,9 +143,9 @@ pre{white-space:pre-wrap;word-break:break-word;font:12px/1.45 ui-monospace,Menlo
 <script>
 const MIC='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',STOP='<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>';
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const IC={home:'<path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/>',board:'<path d="M5 20V11M12 20V4M19 20v-6"/>',flow:'<path d="M4 7h11l-3-3M20 17H9l3 3"/>',narr:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/>',ai:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 17v4M17 19h4"/>',scripts:'<path d="M8 6l-5 6 5 6M16 6l5 6-5 6"/>',pump:'<path d="M3 12h4l3-7 4 14 3-7h4"/>',settings:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',warn:'<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>'};
+const IC={home:'<path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/>',board:'<path d="M5 20V11M12 20V4M19 20v-6"/>',flow:'<path d="M4 7h11l-3-3M20 17H9l3 3"/>',narr:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/>',ai:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 17v4M17 19h4"/>',scripts:'<path d="M8 6l-5 6 5 6M16 6l5 6-5 6"/>',pump:'<path d="M3 12h4l3-7 4 14 3-7h4"/>',scan:'<path d="M3 17c3-8 5 2 9-5s5 2 9-6"/>',lab:'<path d="M9 3v6L4 19a1.5 1.5 0 001.3 2h13.4a1.5 1.5 0 001.3-2L15 9V3M8 3h8"/>',settings:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',warn:'<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>'};
 const ico=(n,z)=>'<svg class="ico" width="'+(z||20)+'" height="'+(z||20)+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+IC[n]+'</svg>';
-const NAV=[['home','home','Dashboard'],['board','board','Market board'],['flow','flow','Market flow'],['narr','narr','Narratives'],['ai','ai','AI'],['scripts','scripts','Scripts'],['pump','pump','Pump system'],['settings','settings','Settings']];
+const NAV=[['home','home','Dashboard'],['board','board','Market board'],['flow','flow','Money flow'],['scan','scan','Draw & scan'],['narr','narr','Narratives'],['ai','ai','AI'],['scripts','scripts','Scripts'],['pump','pump','Pump system'],['lab','lab','Lab results'],['settings','settings','Settings']];
 let TAB='home',HIST=[],TIMER=null,EDIT=null,NSORT='hot';
 async function api(p,o={}){const r=await fetch(p,Object.assign({credentials:'same-origin',headers:{}},o));
   if(r.status===401){login();throw new Error('login required')}
@@ -176,7 +179,7 @@ function drawerPaint(){$('#dm').innerHTML=NAV.map(n=>`<button class="opt ${n[0]=
 function setMain(h){const m=$('#m');m.innerHTML=h;m.classList.remove('enter');void m.offsetWidth;m.classList.add('enter');m.scrollTop=0}
 function show(t){clearInterval(TIMER);busy(0);
  TAB=t;$('#title').textContent=NAV.find(n=>n[0]==t)[2];drawerPaint();
- ({home,board,flow,narr,ai,scripts,pump,settings})[t]()}
+ ({home,board,flow,scan,narr,ai,scripts,pump,lab,settings})[t]()}
 $('#openMenu').onclick=()=>{drawerPaint();menu(true)};$('#closeMenu').onclick=()=>menu(false);$('#scrim').onclick=()=>menu(false);
 
 /* ---------------- Dashboard ---------------- */
@@ -194,13 +197,29 @@ function home(){
    <div class="card"><h3>AI keys</h3><div class="big ${d.ai_keys?'up':'dn'}" data-cu="${d.ai_keys}">0</div><small>${d.ai_keys?'AI ready':'add in Settings'}</small></div>
    <div class="card"><h3>Last scan</h3><div class="big" style="font-size:18px">${d.last.run?tm(d.last.run):'-'}</div><small>${d.last.run?d.last.checked+' checks':'not yet'}</small></div></div>
    ${d.last.error?'<div class="card wr"><small>'+esc(d.last.error)+'</small></div>':''}
-   <p class="h">Top movers (24h)</p><div class="card">${mv.length?mv.map((c,i)=>{const up=c.chg>=0,w=Math.abs(c.chg)/mx*50;return `<div class="mv"><span class="nm">${esc(c.sym.replace('USDT',''))}</span><div class="dv"><b></b><i style="background:${up?'var(--up)':'var(--dn)'};width:${w}%;${up?'left:50%;transform-origin:left':'right:50%;transform-origin:right'};animation-delay:${i*.06}s"></i></div><span class="pct ${up?'up':'dn'}">${up?'+':''}${c.chg.toFixed(1)}%</span></div>`}).join(''):'<small>No coin data yet.</small>'}</div>
+   <div id="mvw"></div>
    ${nn.length?'<p class="h">Hot narratives</p><div class="card">'+nn.map((n,i)=>`<div class="al" style="animation:up .4s ${i*.07}s both"><b class="grow">${esc(n.name)}</b><span class="pct ${n.chg>=0?'up':'dn'}">${n.chg>=0?'+':''}${n.chg.toFixed(1)}%</span></div>`).join('')+'<button class="b" id="gn" style="width:100%;margin-top:8px">All narratives</button></div>':''}
    <p class="h">Latest alerts</p><div class="card">${d.alerts.length?d.alerts.map(a=>`<div class="al"><b class="${a.side=='long'?'up':'dn'}">${a.side.toUpperCase()}</b><b>${esc(a.sym)}</b><small class="grow">${esc(a.script)} · ${a.tf} · ${a.price}</small><small>${tm(a.ts)}${a.sent?'':' '+ico('warn',13)}</small></div>`).join(''):'<small>No alert yet. Turn a script ON in Scripts.</small>'}</div>
    <p class="h">Tier coins</p><div class="card">${d.tiers.length?d.tiers.map(x=>`<span class="pill t${x.tier}" style="margin:2px">${esc(x.sym.replace('USDT',''))} T${x.tier}</span>`).join(''):'<small>Waiting for the first liquidity scan.</small>'}</div>`;
-  cu($('#hd'));if($('#gn'))$('#gn').onclick=()=>show('narr');
+  cu($('#hd'));if($('#gn'))$('#gn').onclick=()=>show('narr');mvDraw();
  }catch(e){$('#hd').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}busy(0)};
  draw(1);TIMER=setInterval(()=>draw(0),20000)}
+
+/* ---- dashboard: change windows (live) ---- */
+let DW='c60';
+async function mvDraw(){const el=$('#mvw');if(!el)return;
+ el.innerHTML='<p class="h">Movers</p><div class="card">'+loadBox('Loading live changes')+'</div>';
+ let d;try{d=await getMarket()}catch(e){el.innerHTML='<div class="card bad">'+esc(e.message)+'</div>';return}
+ if(!$('#mvw'))return;
+ if(d.warming){el.innerHTML='<p class="h">Movers</p>'+warm(d,'Movers');return}
+ const W=[['c5','5m'],['c15','15m'],['c30','30m'],['c60','1h'],['c240','4h'],['c1440','24h']];
+ const L=d.rows.filter(r=>r[DW]!=null&&r.q24>=100000).sort((a,b)=>b[DW]-a[DW]);
+ const row=(r,i,up)=>`<div class="mv" style="animation:up .35s ${i*.04}s both"><span class="nm">${esc(r.sym)}</span><span class="grow dim">${fp(r.px)}${r.vx?' \u00b7 vol '+r.vx.toFixed(1)+'x':''}</span><span class="pct ${up?'up':'dn'}">${pc(r[DW])}</span></div>`;
+ el.innerHTML=`<div class="row" style="margin:20px 0 8px"><span class="h" style="margin:0" >Movers</span><span class="grow"></span>${live(d)}</div>
+  <div class="seg" id="dws">${W.map(w=>`<button data-w="${w[0]}" class="${DW==w[0]?'on':''}">${w[1]}</button>`).join('')}</div>
+  <div class="card"><h3>Top gainers</h3>${L.slice(0,6).map((r,i)=>row(r,i,1)).join('')}</div>
+  <div class="card"><h3>Top losers</h3>${L.slice(-6).reverse().map((r,i)=>row(r,i,0)).join('')}</div>`;
+ document.querySelectorAll('#dws [data-w]').forEach(b=>b.onclick=()=>{DW=b.dataset.w;mvDraw()})}
 
 /* ---------------- Market flow (obsidian) ---------------- */
 /* ---------------- Market board (live, CoinDCX) ---------------- */
@@ -232,34 +251,71 @@ function board(){
  const go=async()=>{try{await getMarket();draw()}catch(e){$('#bw').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}};
  go();TIMER=setInterval(go,15000)}
 
-/* ---------------- Market flow (obsidian, live) ---------------- */
-let FW='f1';
+/* ---------------- Money flow (types, pump chance) ---------------- */
+let FT='all',FW='f4',FS='in',CAP=null;
+const tier=(r,cap)=>{const k=(r.sym||'').toUpperCase().replace(/^1000000|^1000/,''),c=cap&&cap[k];return{mc:c?c[0]:0,meme:!!(c&&c[1])}};
+const early=r=>(r.vx||0)>=3&&(r.up_lo||0)<=40&&(r.c60||0)>0&&(r.f1||0)>0;
 function flow(){
  setMain('<div id="fw"><div class="dark">'+loadBox('')+'</div></div>');$('#m .dark .ld').style.filter='invert(1)';
- const draw=()=>{const d=MK;if(!d||TAB!='flow')return;if(d.warming){$('#fw').innerHTML=warm(d,'Market flow');return}
-  const all=d.rows.filter(r=>r.q24>=50000&&r[FW]!=null);
-  const cs=all.slice().sort((a,b)=>Math.abs(b[FW])-Math.abs(a[FW])).slice(0,14);
-  const rows=cs.map(c=>[c.sym,c[FW],c.c60]).sort((a,b)=>b[1]-a[1]);
-  const TP=all.filter(r=>r[FW]>0).reduce((s,r)=>s+r[FW],0),TN=all.filter(r=>r[FW]<0).reduce((s,r)=>s-r[FW],0);
-  const P=rows.filter(r=>r[1]>0).reduce((s,r)=>s+r[1],0),N=rows.filter(r=>r[1]<0).reduce((s,r)=>s-r[1],0);
-  const W=330,top=8,rowH=30,n=rows.length,H=top*2+n*rowH,gap=20,k=(H-top*2-gap)/((P+N)||1),mx=Math.max(1,...rows.map(r=>Math.abs(r[1])));
-  const x0=128,x1=312,xm=(x0+x1)/2;let gy=top,ry=top+P*k+gap,paths='',left='';
-  rows.forEach((r,i)=>{const v=r[1],t=Math.max(Math.abs(v)*k,1.5),cy=top+i*rowH+rowH/2,up=v>=0,fill=up?'var(--ob-up)':'var(--ob-dn)',ed=up?'#8A908D':'var(--ob-edge)';
-   let y1;if(up){y1=gy+t/2;gy+=t}else{y1=ry+t/2;ry+=t}
-   const dd=`M${x0},${cy} C${xm},${cy} ${xm},${y1} ${x1},${y1}`;
-   paths+=`<path d="${dd}" fill="none" stroke="${ed}" stroke-width="${(t+1.6).toFixed(1)}" pathLength="1" class="fp" style="animation-delay:${i*.05}s"/><path d="${dd}" fill="none" stroke="${fill}" stroke-opacity="${up?.55:.95}" stroke-width="${t.toFixed(1)}" pathLength="1" class="fp" style="animation-delay:${i*.05}s"/>`;
-   left+=`<g class="lb" style="animation-delay:${i*.04}s"><text x="0" y="${cy+4}" font-size="11" fill="#E8ECEA">${esc(r[0])}</text><rect x="62" y="${cy-3}" width="${(Math.abs(v)/mx*46).toFixed(1)}" height="6" rx="2" fill="${fill}" stroke="${ed}"/><line x1="114" y1="${cy}" x2="${x0}" y2="${cy}" stroke="${ed}" stroke-width="1.5"/></g>`});
-  const nodes=`<rect class="nd" x="${x1}" y="${top}" width="7" height="${P*k}" rx="2" fill="var(--ob-up)"/><rect class="nd" x="${x1}" y="${top+P*k+gap}" width="7" height="${N*k}" rx="2" fill="var(--ob-dn)" stroke="var(--ob-edge)"/>`;
-  const net=TP-TN;
-  $('#fw').innerHTML=(`<div class="row" style="margin-bottom:10px"><b class="grow">Market flow</b>${live(d)}</div>
-   <div class="seg"><button data-w="f1" class="${FW=='f1'?'on':''}">1h</button><button data-w="f4" class="${FW=='f4'?'on':''}">4h</button><button data-w="f24" class="${FW=='f24'?'on':''}">24h</button></div>
-   <div class="dark"><svg viewBox="0 0 ${W+10} ${H}" width="100%" role="img" aria-label="Market flow chart">${paths}${left}${nodes}</svg>
-   <div class="tot"><div><small>Money in (all coins)</small><strong style="color:var(--ob-up)">$${fmt(TP)}</strong></div><div><small>Money out (all coins)</small><strong style="color:#fff;border-bottom:2px solid var(--ob-edge)">$${fmt(TN)}</strong></div><div><small>Net</small><strong style="color:${net>=0?'var(--ob-up)':'#fff'}">${net>=0?'+':'-'}$${fmt(Math.abs(net))}</strong></div></div>
-   <p style="margin:12px 0 0;font-size:11px;color:var(--ob-muted)">Light grey = volume of green candles (buying side), black = volume of red candles (selling side). Chart shows the 14 coins with the biggest flow. This is a candle-based proxy for money in/out, not exact exchange data.</p></div>
-   <p class="h">Biggest flows</p><div class="card">${rows.map((r,i)=>`<div class="mv" style="animation:up .35s ${i*.04}s both"><span class="nm">${esc(r[0])}</span><span class="grow dim">${r[1]>=0?'in':'out'} $${fmt(Math.abs(r[1]))}</span><span class="pct ${r[2]>=0?'up':'dn'}">${pc(r[2])}</span></div>`).join('')}</div>`);
-  document.querySelectorAll('.seg [data-w]').forEach(b=>b.onclick=()=>{FW=b.dataset.w;draw()})};
- const go=async()=>{try{await getMarket();draw()}catch(e){$('#fw').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}};
+ const draw=()=>{const d=MK;if(!d||TAB!='flow')return;if(d.warming){$('#fw').innerHTML=warm(d,'Money flow');return}
+  let R=d.rows.filter(r=>r.q24>=100000&&r[FW]!=null).map(r=>Object.assign({t:tier(r,CAP)},r));
+  const T={all:()=>true,large:r=>r.t.mc>=5e9&&!r.t.meme,mid:r=>r.t.mc>=5e8&&r.t.mc<5e9&&!r.t.meme,small:r=>r.t.mc<5e8&&!r.t.meme,meme:r=>r.t.meme};
+  R=R.filter(T[FT]);
+  const IN=R.filter(r=>r[FW]>0).reduce((s,r)=>s+r[FW],0),OUT=R.filter(r=>r[FW]<0).reduce((s,r)=>s-r[FW],0);
+  let L=FS=='early'?R.filter(early).sort((a,b)=>(b.vx||0)-(a.vx||0)):FS=='in'?R.filter(r=>r[FW]>0).sort((a,b)=>b[FW]-a[FW]):R.filter(r=>r[FW]<0).sort((a,b)=>a[FW]-b[FW]);
+  L=L.slice(0,25);const mx=Math.max(1,...L.map(r=>Math.abs(r[FW])));
+  const chip=(id,v,cur,t)=>`<button data-${id}="${v}" class="${cur==v?'on':''}">${t}</button>`;
+  $('#fw').innerHTML=`<div class="row" style="margin-bottom:10px"><b class="grow">Money flow</b>${live(d)}</div>
+   <div class="seg" style="flex-wrap:wrap">${[['all','All'],['large','Large cap'],['mid','Mid cap'],['small','Small cap'],['meme','Meme']].map(x=>chip('ft',x[0],FT,x[1])).join('')}</div>
+   <div class="seg">${[['f1','1h'],['f4','4h'],['f24','24h']].map(x=>chip('fw',x[0],FW,x[1])).join('')}</div>
+   <div class="seg">${[['in','Money in'],['out','Money out'],['early','Pump chance']].map(x=>chip('fs',x[0],FS,x[1])).join('')}</div>
+   <div class="dark"><div class="tot" style="margin:0 0 12px"><div><small>In</small><strong style="color:var(--ob-up)">$${fmt(IN)}</strong></div><div><small>Out</small><strong style="color:#fff">$${fmt(OUT)}</strong></div><div><small>Net</small><strong style="color:${IN>=OUT?'var(--ob-up)':'#fff'}">${IN>=OUT?'+':'-'}$${fmt(Math.abs(IN-OUT))}</strong></div></div>
+   ${L.length?L.map((r,i)=>{const up=r[FW]>=0;return `<div class="fr" style="animation-delay:${i*.03}s"><b>${esc(r.sym)}</b><div class="fb"><i style="width:${Math.abs(r[FW])/mx*100}%;background:${up?'var(--ob-up)':'var(--ob-dn)'};border:1px solid ${up?'#8A908D':'var(--ob-edge)'}"></i></div><span>${up?'+':'-'}$${fmt(Math.abs(r[FW]))}</span><span class="fc">${pc(r[FW=='f1'?'c60':FW=='f4'?'c240':'c1440'])}</span>${early(r)?'<em>early</em>':''}</div>`}).join(''):'<small style="color:var(--ob-muted)">Nothing matches right now.</small>'}
+   <p style="margin:12px 0 0;font-size:11px;color:var(--ob-muted)">Money in/out = volume of green candles minus red candles (a proxy, not exact exchange data). "Early" = volume 3x usual in the last hour, still within 40% of the 24h low, price and flow both rising. Size tiers: Large over $5B, Mid $0.5-5B, Small under $0.5B (CoinGecko market cap).${CAP?'':' Market caps are loading, so all coins show as Small for now.'}</p></div>`;
+  document.querySelectorAll('#fw [data-ft]').forEach(b=>b.onclick=()=>{FT=b.dataset.ft;draw()});
+  document.querySelectorAll('#fw [data-fw]').forEach(b=>b.onclick=()=>{FW=b.dataset.fw;draw()});
+  document.querySelectorAll('#fw [data-fs]').forEach(b=>b.onclick=()=>{FS=b.dataset.fs;draw()})};
+ const go=async()=>{try{await getMarket();if(!CAP)api('/api/cap').then(c=>{if(c&&Object.keys(c).length){CAP=c;draw()}}).catch(()=>{});draw()}catch(e){$('#fw').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}};
  go();TIMER=setInterval(go,45000)}
+
+/* ---------------- Draw & scan ---------------- */
+const SC={tf:15,n:24,layers:{price:1,vol:0,rsi:0},pts:{}};
+function scan(){
+ const LN={price:'Price shape',vol:'Volume shape',rsi:'RSI (0-100)'};
+ setMain(`<div class="card"><h3>Draw & scan</h3><small>Draw how you want price, volume or RSI to look over the window. The scanner checks every CoinDCX coin right now (live match), and the stored candles (past match) to see what happened after the same shape.</small>
+  <div class="row" style="margin-top:10px"><small>Candle</small><div class="seg grow" style="margin:0">${[5,15,30,60].map(t=>`<button data-tf="${t}" class="${SC.tf==t?'on':''}">${t==60?'1h':t+'m'}</button>`).join('')}</div></div>
+  <div class="row" style="margin-top:8px"><small>Window</small><div class="seg grow" style="margin:0">${[12,24,36].map(t=>`<button data-n="${t}" class="${SC.n==t?'on':''}">${t} candles</button>`).join('')}</div></div>
+  <div class="row" style="margin-top:8px">${Object.keys(LN).map(k=>`<label class="cd" style="cursor:pointer"><input type="checkbox" data-ly="${k}" ${SC.layers[k]?'checked':''}> ${LN[k]}</label>`).join('')}</div></div>
+  <div id="pads"></div>
+  <div class="row" style="margin-bottom:12px"><button class="b" id="scl">Clear</button><button class="b p grow" id="sgo">Scan live now</button><button class="b grow" id="spa">Check past</button></div><div id="sres"></div>`);
+ const pads=()=>{$('#pads').innerHTML=Object.keys(LN).filter(k=>SC.layers[k]).map(k=>`<div class="card"><div class="row"><b class="grow">${LN[k]}</b><small>left = older, right = now</small></div><canvas class="pad" data-k="${k}" width="640" height="220"></canvas></div>`).join('')||'<div class="card"><small>Pick at least one layer above.</small></div>';
+  document.querySelectorAll('canvas.pad').forEach(cv=>{const k=cv.dataset.k,g=cv.getContext('2d');const paint=()=>{g.clearRect(0,0,640,220);g.strokeStyle='#CFE3F1';g.lineWidth=1;for(let i=1;i<4;i++){g.beginPath();g.moveTo(0,i*55);g.lineTo(640,i*55);g.stroke()}
+    if(k=='rsi'){g.strokeStyle='#E0A030';[0.3,0.7].forEach(v=>{g.beginPath();g.moveTo(0,220-v*220);g.lineTo(640,220-v*220);g.stroke()})}
+    const p=(SC.pts[k]||[]);if(p.length>1){g.strokeStyle='#1B1F23';g.lineWidth=4;g.lineJoin='round';g.lineCap='round';g.beginPath();p.forEach((q,i)=>i?g.lineTo(q[0]*640,(1-q[1])*220):g.moveTo(q[0]*640,(1-q[1])*220));g.stroke()}};
+   paint();let down=false;const pos=e=>{const r=cv.getBoundingClientRect();return[Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),Math.min(1,Math.max(0,1-(e.clientY-r.top)/r.height))]};
+   cv.onpointerdown=e=>{down=true;cv.setPointerCapture(e.pointerId);SC.pts[k]=[pos(e)];paint()};
+   cv.onpointermove=e=>{if(down){(SC.pts[k]=SC.pts[k]||[]).push(pos(e));paint()}};cv.onpointerup=cv.onpointercancel=()=>{down=false}})};
+ pads();
+ const curve=k=>{const p=(SC.pts[k]||[]).slice().sort((a,b)=>a[0]-b[0]);if(p.length<4)return null;const N=SC.n,o=[];for(let i=0;i<N;i++){const x=i/(N-1);let a=p[0],b=p[p.length-1];for(const q of p){if(q[0]<=x)a=q;if(q[0]>=x){b=q;break}}o.push(b[0]==a[0]?a[1]:a[1]+(b[1]-a[1])*(x-a[0])/(b[0]-a[0]))}return o};
+ document.querySelectorAll('[data-tf]').forEach(b=>b.onclick=()=>{SC.tf=+b.dataset.tf;scan()});document.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{SC.n=+b.dataset.n;scan()});
+ document.querySelectorAll('[data-ly]').forEach(c=>c.onchange=()=>{SC.layers[c.dataset.ly]=c.checked?1:0;pads()});
+ $('#scl').onclick=()=>{SC.pts={};pads();$('#sres').innerHTML=''};
+ const run=async(mode)=>{const ly={};Object.keys(LN).filter(k=>SC.layers[k]).forEach(k=>{const c=curve(k);if(c)ly[k]=c});
+  if(!Object.keys(ly).length){$('#sres').innerHTML='<div class="card bad">Draw a line first (touch and drag on the box).</div>';return}
+  $('#sres').innerHTML='<div class="card">'+loadBox(mode=='live'?'Matching your drawing with every coin':'Searching old candles for the same shape')+'</div>';
+  try{const r=await post('/api/scan',{layers:ly,tf:SC.tf,n:SC.n,mode});
+   if(mode=='live')$('#sres').innerHTML=`<p class="h">Live match (last ${SC.n} candles of ${SC.tf==60?'1h':SC.tf+'m'})</p><div class="card">${r.rows.map((x,i)=>`<div class="mv" style="animation:up .35s ${i*.03}s both"><span class="nm">${esc(x.sym)}</span><div class="grow" style="height:10px;background:var(--line);border-radius:3px;overflow:hidden"><i style="display:block;height:100%;width:${x.score}%;background:var(--text)"></i></div><span class="pct">${x.score}%</span></div><small style="display:block;margin:-4px 0 6px 68px">1h ${pc(x.c60)} · vol ${x.vx==null?'-':x.vx.toFixed(1)+'x'} · 24h turnover $${fmt(x.q24)}${x.up_lo!=null?' · '+x.up_lo.toFixed(0)+'% above 24h low':''}</small>`).join('')||'<small>No coin has enough candles yet.</small>'}</div><small>Match % = how close the curve is to yours (100 = identical). Turnover shows how liquid the coin is.</small>`;
+   else{const s=r.summary||{};$('#sres').innerHTML=`<p class="h">Same shape in the stored candles (about 2 days)</p><div class="card">${s.count?`<small>${s.count} matches. In the next ${s.fwd_minutes} min the price went up at least 5% in <b>${s.share_up5}%</b> of them, typical best move <b>${pc(s.median_up)}</b>, and fell 5% or more in <b>${s.share_dn5}%</b>.</small>`:'<small>Not enough similar shapes found.</small>'}${r.rows.map(x=>`<div class="al"><b>${esc(x.sym)}</b><small class="grow">${tm(x.t)} · match ${x.score}%</small><span class="${x.up>=5?'up':''}">${pc(x.up)}</span><span class="dn">${pc(x.dn)}</span></div>`).join('')}</div><small>Green number = best price after the shape, red = worst. Only ~2 days of 5m candles are kept in memory, so this is a small sample: a hint, not proof.</small>`}
+  }catch(e){$('#sres').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}};
+ $('#sgo').onclick=()=>run('live');$('#spa').onclick=()=>run('past')}
+
+/* ---------------- Lab results ---------------- */
+async function lab(){
+ setMain(skRows(4));
+ try{const d=await api('/api/lab');
+  setMain(`<div class="card"><h3>Backtest results</h3><small>Every test the lab ran on real data. Newest first. Tap one to read it.</small>${d.files.map(f=>`<div class="al" data-lf="${esc(f.name)}" style="cursor:pointer"><b class="grow">${esc(f.name.replace('.md',''))}</b><small>${tm(f.mtime)}</small></div>`).join('')||'<div class="dim">No results yet.</div>'}</div><div id="lt"></div>`);
+  document.querySelectorAll('[data-lf]').forEach(el=>el.onclick=async()=>{$('#lt').innerHTML='<div class="card">'+loadBox('')+'</div>';try{const r=await api('/api/lab?f='+encodeURIComponent(el.dataset.lf));$('#lt').innerHTML='<div class="card"><h3>'+esc(r.name)+'</h3><pre style="max-height:none">'+esc(r.text)+'</pre></div>';$('#lt').scrollIntoView({behavior:'smooth'})}catch(e){$('#lt').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}})
+ }catch(e){setMain('<div class="card bad">'+esc(e.message)+'</div>')}}
 
 /* ---------------- Pump system (inside the app) ---------------- */
 let PT='lv';const GR={a:[],b:[]};

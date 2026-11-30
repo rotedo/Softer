@@ -22,6 +22,14 @@ L.GET = lambda u: hour(u)
 # 1) real early start: +10% in 1h, 20x volume, still near 24h low -> alert
 b = L.big_check("B-AAA_USDT", series(.10)); assert b and b["n"] == 1 and b["vx"] > 15, b
 print(L.big_text(b))
+# 1b) FIGHT-type: dead-flat base, last HOUR has 8x volume, +4% in the hour but last candle is red -> trigger B alerts
+L.HR.clear(); L.BIGST.clear()
+dead = series(.04)
+for k, x in enumerate(dead):
+    x["q"] = 1000.0 if k < 48 else 1000.0 * 8
+dead[-1]["o"], dead[-1]["c"] = dead[-1]["c"] * 1.001, dead[-1]["c"]  # red last candle: trigger A cannot fire
+bb = L.big_check("B-DDD_USDT", dead); assert bb and bb["why"] == "B", bb
+L.HR.clear(); L.BIGST.clear()
 # 2) no volume -> no alert
 c = series(.10); c[-1]["q"] = c[-1]["q"] / 20; assert L.big_check("B-BBB_USDT", c) is None
 # 3) already up 80% from the low (late) -> no first alert

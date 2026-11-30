@@ -197,10 +197,10 @@ def dcx_candles(pair, n):
 
 
 def dcx_hourly(pair):
-    """(avg 5m USD volume over the last ~7 days, 24h low) from hourly candles; cached 1 hour"""
+    """(avg 5m USD volume over ~7 days, 24h low, median hourly USD volume) from hourly candles; cached 1 hour"""
     h = HR.get(pair)
     if h and time.time() - h[0] < 3600:
-        return h[1], h[2]
+        return h[1], h[2], h[3]
     t1 = int(time.time())
     d = GET(f"{DCX_PUB}/market_data/candlesticks?pair={pair}&from={t1 - 7 * 86400}&to={t1}&resolution=60&pcode=f")
     rows = []
@@ -213,39 +213,50 @@ def dcx_hourly(pair):
         raise ValueError("too little history")
     avg5 = sum(r[2] for r in rows) / len(rows) / 12
     low24 = min(r[1] for r in rows[-24:])
-    HR[pair] = (time.time(), avg5, low24)
-    return avg5, low24
+    med = sorted(r[2] for r in rows)[len(rows) // 2]
+    HR[pair] = (time.time(), avg5, low24, med)
+    return avg5, low24, med
 
 
 def big_check(pair, c):
-    """BIG-MOVE WATCH test on closed 5m candles c. -> dict (what to show) or None. Uses only the past."""
+    """BIG-MOVE WATCH test on closed 5m candles c. -> dict (what to show) or None. Uses only the past.
+    Trigger A: green candle with >= big_vol_x times the usual 5m volume and 1h >= big_move_1h %.
+    Trigger B (found best in the early5m test, catches FIGHT-type dead-base starts at +2%): last hour's volume >= big_hour_x times the usual hour and 1h >= big_hour_move %."""
     B = cfg.BIG
     if not B["big_on"] or len(c) < 14:
         return None
     last = c[-1]
-    if last["c"] <= last["o"] or last["q"] < B["big_min_usd"]:
-        return None
     m1 = (last["c"] / c[-13]["c"] - 1) * 100
     st = BIGST.get(pair)
     again = bool(st and time.time() - st["t"] < 86400)
     if again:  # continuation: already alerted today, wants more % than last time and still some volume
-        if st["n"] >= int(B["big_max_alerts"]) or last["c"] < st["px"] * (1 + B["big_repeat_pct"] / 100):
+        if st["n"] >= int(B["big_max_alerts"]) or last["c"] < st["px"] * (1 + B["big_repeat_pct"] / 100) or last["q"] < B["big_min_usd"]:
             return None
-    elif m1 < B["big_move_1h"]:
+    elif m1 < min(B["big_move_1h"], B["big_hour_move"]):
         return None
-    avg5, low24 = dcx_hourly(pair)
+    avg5, low24, medh = dcx_hourly(pair)
     if avg5 <= 0:
         return None
     vx = last["q"] / avg5
+    v1h = sum(x["q"] for x in c[-12:])
+    hx = v1h / medh if medh > 0 else 0
     low = min(low24, min(x["l"] for x in c))
     up = (last["c"] / low - 1) * 100 if low > 0 else 0
-    if vx < B["big_vol_x"] / (2 if again else 1) or (not again and up > B["big_max_up"]):
-        return None
-    return {"pair": pair, "px": last["c"], "m1": m1, "up": up, "vx": vx, "n": (st["n"] + 1) if again else 1, "t": last["t"]}
+    if again:
+        if vx < B["big_vol_x"] / 2 and hx < B["big_hour_x"] / 2:
+            return None
+        why = "A"
+    else:
+        a = last["c"] > last["o"] and last["q"] >= B["big_min_usd"] and vx >= B["big_vol_x"] and m1 >= B["big_move_1h"]
+        b = hx >= B["big_hour_x"] and m1 >= B["big_hour_move"] and v1h >= B["big_min_usd"]
+        if not (a or b) or up > B["big_max_up"]:
+            return None
+        why = "A" if a else "B"
+    return {"pair": pair, "px": last["c"], "m1": m1, "up": up, "vx": vx, "hx": hx, "n": (st["n"] + 1) if again else 1, "t": last["t"], "why": why}
 
 
 def big_text(b):
-    ln = [f"🔥 BIG-MOVE WATCH {base(b['pair'])}USDT", f"Price: {b['px']:g}", f"1h change: {b['m1']:+.1f}%", f"Up from 24h low: {b['up']:+.0f}%", f"Volume: {b['vx']:.0f}x normal"]
+    ln = [f"🔥 BIG-MOVE WATCH {base(b['pair'])}USDT", f"Price: {b['px']:g}", f"1h change: {b['m1']:+.1f}%", f"Up from 24h low: {b['up']:+.0f}%", f"Volume: {b['vx']:.0f}x normal (last hour {b['hx']:.0f}x)"]
     ln.append("Alert #1: early signal" if b["n"] == 1 else f"Alert #{b['n']}: still going, +{cfg.BIG['big_repeat_pct']:g}% or more since last")
     ln.append("(Candidate only: about 1 in 10 becomes +50%. Check the chart yourself. Not advice)")
     return "\n".join(ln)

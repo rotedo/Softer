@@ -220,6 +220,28 @@ def handle(method, path, headers, body, client_ip="?"):
         if p == "/api/market":
             import market_live
             return _r(200, market_live.view())
+        if p == "/api/cap":
+            m = news.cap_map()
+            return _r(200, m if isinstance(m, dict) else {})
+        if p == "/api/scan" and method == "POST":
+            import market_live, shape_scan
+            rows = market_live.view()["rows"]
+            if not rows:
+                return _r(400, {"error": "market data is still loading, try again in a minute"})
+            try:
+                return _r(200, shape_scan.scan(rows, data.get("layers") or {}, data.get("tf", 15), data.get("n", 24), data.get("mode", "live")))
+            except ValueError as e:
+                return _r(400, {"error": str(e)})
+        if p == "/api/lab":
+            import os, re
+            d = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lab_results")
+            f = _q(qs, "f", "")
+            if f:
+                if not re.fullmatch(r"[A-Za-z0-9_.-]+\.md", f) or not os.path.isfile(os.path.join(d, f)):
+                    return _r(404, {"error": "not found"})
+                return _r(200, {"name": f, "text": open(os.path.join(d, f), encoding="utf-8", errors="replace").read()[:200000]})
+            fs = sorted(((os.path.getmtime(os.path.join(d, x)), x) for x in os.listdir(d) if x.endswith(".md")), reverse=True) if os.path.isdir(d) else []
+            return _r(200, {"files": [{"name": x, "mtime": int(t * 1000)} for t, x in fs]})
         if p == "/api/narratives":
             return _r(200, news.narratives())
         if p == "/api/calendar":

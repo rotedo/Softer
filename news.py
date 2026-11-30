@@ -137,3 +137,23 @@ def context(question=""):
         return "\n".join(lines)
     r = _cached("ctx", 600, f)
     return r if isinstance(r, str) else ""
+
+
+def cap_map():
+    """{SYMBOL: [market cap USD, is_meme]} for ~500 coins from CoinGecko (3 free calls, cached 1 hour). Used for Large/Mid/Small/Meme filters."""
+    def f():
+        out, memes = {}, set()
+        for page in (1, 2):
+            try:
+                for c in json.loads(_get(f"https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=250&page={page}", 15)):
+                    out.setdefault((c.get("symbol") or "").upper(), c.get("market_cap") or 0)
+            except Exception:
+                pass
+            time.sleep(2.2)
+        try:
+            for c in json.loads(_get("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&category=meme-token&order=market_cap_desc&per_page=250&page=1", 15)):
+                memes.add((c.get("symbol") or "").upper())
+        except Exception:
+            pass
+        return {k: [v, k in memes] for k, v in out.items()} | {k: [out.get(k, 0), True] for k in memes}
+    return _cached("capmap", 3600, f)
