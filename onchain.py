@@ -42,7 +42,7 @@ def spot_summary(sym):
     'ambiguous' = another token with the same ticker has similar liquidity (the match may be the wrong coin)."""
     sym = re.sub(r"[^A-Za-z0-9]", "", str(sym)).upper()
     sym = re.sub(r"^1000+", "", sym) or sym  # 1000PEPE (futures) -> PEPE (spot)
-    if not sym:
+    if len(sym) < 2:  # DexScreener refuses one-letter searches
         return None
     d = GET(DS + "/latest/dex/search?q=" + urllib.parse.quote(sym))
     toks = {}
@@ -53,7 +53,13 @@ def spot_summary(sym):
     if not toks:
         return None
     liq = lambda ps: sum(_n((p.get("liquidity") or {}).get("usd")) for p in ps)
-    ranked = sorted(toks.items(), key=lambda kv: -liq(kv[1]))
+    # real data showed fake tokens with 'liquidity' of billions (more than their own market cap): those are dropped, the rest is ranked by 24h volume (hard to fake), then liquidity
+    vol24 = lambda ps: sum(_n((p.get("volume") or {}).get("h24")) for p in ps)
+    sane = lambda ps: not (max(_n(p.get("fdv")) for p in ps) > 0 and liq(ps) > max(_n(p.get("fdv")) for p in ps))
+    good = {k: v for k, v in toks.items() if sane(v)}
+    if not good:
+        return {"found": False, "sym": sym, "reason": "only suspicious tokens with this ticker (liquidity above their market cap), probably fake or wrapped copies"}
+    ranked = sorted(good.items(), key=lambda kv: (-vol24(kv[1]), -liq(kv[1])))
     (chain, addr), ps = ranked[0]
     total = liq(ps)
     if total < cfg.ONCHAIN["min_liq_usd"]:
@@ -67,7 +73,7 @@ def spot_summary(sym):
             "vol": vol, "buys_1h": int(b1), "sells_1h": int(s1), "buys_24h": int(b24), "sells_24h": int(s24), "buy_share_1h": round(100 * b1 / (b1 + s1), 1) if b1 + s1 else None,
             "chg": {k: (top.get("priceChange") or {}).get(k) for k in ("h1", "h6", "h24")},
             "age_h": round((time.time() * 1000 - min(born)) / 3600000, 1) if born else None,
-            "ambiguous": len(ranked) > 1 and liq(ranked[1][1]) >= 0.5 * total}
+            "ambiguous": len(ranked) > 1 and (vol24(ranked[1][1]) >= 0.5 * vol24(ps) and liq(ranked[1][1]) >= 0.5 * total)}
 
 
 def _ts(s):

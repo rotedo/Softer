@@ -44,6 +44,16 @@ s = O.spot_summary("AAA")
 assert s["found"] and s["token"] == "0xreal" and s["chain"] == "ethereum" and s["liq_usd"] == 500000 and s["ambiguous"] is False, s
 assert s["vol"]["h1"] == 40000 and s["buys_1h"] == 240 and s["sells_1h"] == 80 and s["buy_share_1h"] == 75.0 and s["chg"]["h1"] == 12.5 and 1.9 < s["age_h"] < 2.1, s
 
+# 1b) a fake token with billions of 'liquidity' (more than its own market cap) never wins; if only such tokens exist the coin is "not found"; one-letter tickers are not searched
+fake = pair("AAA", "0xscam", 3e9); fake["fdv"] = 1e6
+O.GET = ds([fake, pair("AAA", "0xreal", 300000)])
+assert O.spot_summary("AAA")["token"] == "0xreal"
+O.GET = ds([fake])
+r = O.spot_summary("AAA")
+assert r["found"] is False and "suspicious" in r["reason"], r
+O.GET = lambda url: (_ for _ in ()).throw(AssertionError("must not search"))
+assert O.spot_summary("A") is None
+
 # 2) a second token with similar liquidity = ambiguous warning; too thin = not found; unknown ticker = None
 O.GET = ds([pair("AAA", "0xa", 400000), pair("AAA", "0xb", 300000)])
 assert O.spot_summary("AAA")["ambiguous"] is True
