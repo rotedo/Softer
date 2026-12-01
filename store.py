@@ -189,6 +189,27 @@ def telegram_save(d):
     kv_set("telegram", t)
 
 
+def onchain_get(with_secret=False):
+    t = kv_get("onchain_keys", {}) or {}
+    k = t.get("etherscan", "")
+    d = {"masked": _mk(k), "has_etherscan": bool(k)}
+    if with_secret:
+        d["etherscan"] = k
+    return d
+
+
+def onchain_save(d):
+    t = kv_get("onchain_keys", {}) or {}
+    if d.get("clear"):
+        t.pop("etherscan", None)
+    k = str(d.get("etherscan") or "").strip()
+    if k:
+        if not re.fullmatch(r"[A-Za-z0-9]{20,64}", k):
+            raise ValueError("that does not look like an Etherscan API key (about 34 letters and digits)")
+        t["etherscan"] = k
+    kv_set("onchain_keys", t)
+
+
 # scripts (Pine-style screener scripts) --------------------------------
 def scripts_get():
     return kv_get("scripts", None)

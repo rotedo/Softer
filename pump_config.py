@@ -41,16 +41,19 @@ SELECT = {"enabled": True, "max_per_day": 3, "pause_min": 120, "market_wide_n": 
 # + coin is still within big_max_up % of its 24h low (= early). Same coin may alert again (continuation) after +big_repeat_pct % more, up to big_max_alerts times a day.
 # Backtest (60 days): finds about 12 coins a day, catches roughly 6 of 10 of the +100% moves, but only ~1 in 10 alerts becomes +50%. It is a CANDIDATE list for your own eyes.
 BIG = {"big_on": True, "big_vol_x": 8.0, "big_move_1h": 6.0, "big_max_up": 30.0, "big_min_usd": 300.0, "big_repeat_pct": 10.0, "big_max_alerts": 5, "big_hour_x": 6.0, "big_hour_move": 3.0, "fast_on": True, "fast_move_15m": 5.0, "fast_move_5m": 4.0, "fast_vol_x": 4.0, "fast_min_usd": 3000.0}
+# ON-CHAIN facts (onchain.py): BUILT BUT OFF. Switch it on only when the AI step is connected. min_liq_usd: ignore DEX tokens thinner than this (fake copies of a ticker);
+# big_usd: a transfer this large counts as big; hours: how far back transfers are looked at.
+ONCHAIN = {"on": False, "min_liq_usd": 20000.0, "big_usd": 50000.0, "hours": 24}
 MIN_STRATEGIES = 3  # alert only when at least this many sensors agree at the same time
 # live scanner (CoinDCX 5m candles for every coin, other exchanges only for data)
 LIVE = {"min_quote_vol_24h": 2000000, "workers": 8, "cooldown_min": 1440, "klines": 60, "delay_s": 8}
 
-_SECTIONS = ("PUMP", "FIND", "WINDOW", "EVAL", "STRATEGY_CONFIG", "LIVE", "FILTER", "SELECT", "BIG")
+_SECTIONS = ("PUMP", "FIND", "WINDOW", "EVAL", "STRATEGY_CONFIG", "LIVE", "FILTER", "SELECT", "BIG", "ONCHAIN")
 _DEFAULT = copy.deepcopy({k: globals()[k] for k in _SECTIONS})
 _DEFAULT["MIN_STRATEGIES"] = MIN_STRATEGIES
 _INT = {"big_max_alerts", "window", "horizon", "cooldown", "lookback", "base_candles", "bars", "breakout_candles", "group_a", "group_b", "days", "before_days",
-        "after_days", "merge_candles", "max_per_day", "pause_min", "market_wide_n", "workers", "klines", "cooldown_min", "MIN_STRATEGIES", "delay_s", "min_quote_vol_24h", "candles", "run_candles", "confirm_candles"}
-_RANGE = {"fast_move_15m": (0.5, 1000), "fast_move_5m": (0.5, 1000), "fast_vol_x": (1, 1000), "fast_min_usd": (0, 1e9), "big_vol_x": (1, 1000), "big_move_1h": (0.5, 1000), "big_max_up": (1, 1000), "big_min_usd": (0, 1e9), "big_repeat_pct": (1, 1000), "big_max_alerts": (1, 50), "big_hour_x": (1, 1000), "big_hour_move": (0.5, 1000), "pct": (0.1, 10000), "window": (1, 288), "merge_candles": (0, 2000), "days": (1, 30), "min_day_gain": (1, 10000), "group_a": (0, 200), "group_b": (0, 400),
+        "after_days", "hours", "merge_candles", "max_per_day", "pause_min", "market_wide_n", "workers", "klines", "cooldown_min", "MIN_STRATEGIES", "delay_s", "min_quote_vol_24h", "candles", "run_candles", "confirm_candles"}
+_RANGE = {"min_liq_usd": (0, 1e9), "big_usd": (0, 1e9), "hours": (1, 168), "fast_move_15m": (0.5, 1000), "fast_move_5m": (0.5, 1000), "fast_vol_x": (1, 1000), "fast_min_usd": (0, 1e9), "big_vol_x": (1, 1000), "big_move_1h": (0.5, 1000), "big_max_up": (1, 1000), "big_min_usd": (0, 1e9), "big_repeat_pct": (1, 1000), "big_max_alerts": (1, 50), "big_hour_x": (1, 1000), "big_hour_move": (0.5, 1000), "pct": (0.1, 10000), "window": (1, 288), "merge_candles": (0, 2000), "days": (1, 30), "min_day_gain": (1, 10000), "group_a": (0, 200), "group_b": (0, 400),
           "before_days": (0, 30), "after_days": (0, 30), "hit_pct": (0.1, 10000), "horizon": (1, 2000), "cooldown": (0, 2000), "lookback": (60, 1000),
           "volume_multiplier": (1, 1000), "base_candles": (5, 288), "min_buy_ratio": (0, 1), "min_return_pct": (0, 1000), "bars": (1, 50),
           "breakout_candles": (1, 288), "oi_change_percent": (0, 1000), "min_price_pct": (-100, 1000), "candles": (3, 576), "max_run_pct": (0, 100000), "run_candles": (3, 576), "min_candle_usd": (0, 1e9), "confirm_candles": (1, 6), "max_wick_ratio": (0, 1), "max_price_pct": (0, 1000), "multiplier": (1, 1000), "negative_below": (-1, 0), "positive_above": (0, 1),

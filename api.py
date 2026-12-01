@@ -167,6 +167,10 @@ def handle(method, path, headers, body, client_ip="?"):
                 store.telegram_save(data)
             st = archive.status()
             return _r(200, store.telegram_get() | {"archive_every_days": st["every_days"], "next_due": st["next_due"], "last_sent": st["last_sent"], "db_mb": st["db_mb"], "waiting": any(not x["deleted"] and not x["delivered"] for x in st["archives"])})
+        if p == "/api/onchain/keys":  # free Etherscan key for the on-chain module (module is OFF; the key is only stored)
+            if method == "POST":
+                store.onchain_save(data)
+            return _r(200, store.onchain_get())
         if p == "/api/telegram/test" and method == "POST":
             return _r(200, archive.tg_message("Hi \U0001F44B Orderflow Terminal is connected. Your weekly data archives will arrive in this chat."))
         if p == "/api/archive":

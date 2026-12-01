@@ -105,4 +105,19 @@ L.cycle()
 assert sent and "BIG-MOVE WATCH" in sent[0], sent  # alert still went out
 assert [x for x in L.INBOX if x["trig"] == "A"], "row is kept in memory even if the save failed"
 store.kv_set = good
+
+# 8) a tick keeps ONLY {coin, alert time} forever (store 'pump_hits'); un-tick removes it; the 24h delete never touches it
+store.kv_set("pump_hits", [])
+L.INBOX.clear()
+L.inbox_add("B-HHH_USDT", 1.0, "A", 10, 8, 5, ["x"], 1)
+L.inbox_add("B-III_USDT", 1.0, "A", 10, 8, 5, ["x"], 1)
+hid, hts = L.INBOX[0]["id"], L.INBOX[0]["ts"]
+assert L.inbox_tick(hid) and L.inbox_tick(L.INBOX[1]["id"])
+assert L.inbox_tick(L.INBOX[1]["id"], False)
+assert store.kv_get("pump_hits") == [{"id": hid, "sym": "III", "ts": hts}], store.kv_get("pump_hits")
+for e in L.INBOX:
+    e["ts"] -= 30 * 3600_000
+L.inbox_follow()
+assert L.INBOX == [], "all alerts older than 24h are gone"
+assert [(h["sym"], h["ts"]) for h in L.inbox_view()["hits"]] == [("III", hts)], "ticked coin is still there"
 print("24h ALERT INBOX: ALL TESTS PASSED (fake data only)")

@@ -148,14 +148,35 @@ def inbox_follow():
             _isave()
 
 
+def _hits():
+    try:
+        import store
+        return store.kv_get("pump_hits", []) or []
+    except Exception:
+        return []
+
+
+def _hits_save(h):
+    try:
+        import store
+        store.kv_set("pump_hits", h)
+    except Exception:
+        pass
+
+
 def inbox_tick(i, on=True):
-    """owner marks (or un-marks) an alert as 'really pumped'. -> True if the entry still exists"""
+    """owner marks (or un-marks) an alert as 'really pumped'. -> True if the entry still exists.
+    A ticked coin is kept FOREVER as just {coin name, alert time} in store.kv 'pump_hits' (nothing else); every other alert is deleted after 24h."""
     _iload()
     with IL:
         for e in INBOX:
             if e["id"] == int(i):
                 e["tick"] = bool(on)
                 _isave()
+                h = [x for x in _hits() if x["id"] != e["id"]]
+                if on:
+                    h.insert(0, {"id": e["id"], "sym": e["sym"], "ts": e["ts"]})
+                _hits_save(h[:2000])
                 return True
     return False
 
@@ -172,7 +193,7 @@ def inbox_view(day_start_ms=None):
         items = [{k: v for k, v in e.items() if k != "from"} for e in INBOX]
     today = [e for e in items if e["ts"] >= day_start_ms]
     tk = sum(1 for e in today if e["tick"])
-    return {"items": items, "stats": {"today": len(today), "ticked": tk, "rate": round(100 * tk / len(today), 1) if today else None, "total": len(items), "ticked_total": sum(1 for e in items if e["tick"])}}
+    return {"items": items, "hits": _hits()[:200], "stats": {"today": len(today), "ticked": tk, "rate": round(100 * tk / len(today), 1) if today else None, "total": len(items), "ticked_total": sum(1 for e in items if e["tick"])}}
 
 
 def diagnose(rec, peak, peak_min, trough, trough_min, end):

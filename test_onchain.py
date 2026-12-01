@@ -1,0 +1,105 @@
+"""ON-CHAIN module on FAKE data (no network). Run:  python3 test_onchain.py
+Proves: it is OFF by default and nothing calls it, picks the real token among same-ticker fakes, reads DEX numbers, reads big transfers,
+skips cleanly without a key / on non-EVM chains, never raises, never leaks the key, and the key is validated and stored."""
+import glob, os, sys, tempfile, time
+TMP = tempfile.mkdtemp()
+os.environ.update(DB_PATH=os.path.join(TMP, "orderflow.db"), APP_DB=os.path.join(TMP, "app.db"), PUMP_DATA_DIR=os.path.join(TMP, "pump_data"))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import onchain as O, pump_config as cfg, store
+
+def pair(sym, addr, liq, chain="ethereum", h1=(120, 40), h24=(900, 700), px="2.0"):
+    return {"chainId": chain, "pairAddress": "0xp" + addr, "baseToken": {"address": addr, "name": sym, "symbol": sym}, "priceUsd": px, "fdv": 5_000_000, "pairCreatedAt": int((time.time() - 7200) * 1000),
+            "liquidity": {"usd": liq}, "volume": {"m5": 1000, "h1": 20000, "h6": 90000, "h24": 400000}, "priceChange": {"h1": 12.5, "h6": 30, "h24": 80},
+            "txns": {"h1": {"buys": h1[0], "sells": h1[1]}, "h24": {"buys": h24[0], "sells": h24[1]}}}
+ASKED = []
+def ds(pairs):
+    def get(url):
+        ASKED.append(url)
+        if "dexscreener" in url:
+            return {"pairs": pairs}
+        raise AssertionError("unexpected url " + url)
+    return get
+
+# 0) OFF by default, and nothing in the live code calls this module
+assert cfg.ONCHAIN["on"] is False and O.facts("AAA") is None
+for f in glob.glob(os.path.join(HERE, "*.py")):
+    n = os.path.basename(f)
+    if n in ("onchain.py",) or n.startswith("test_"):
+        continue
+    src = open(f, encoding="utf-8").read()
+    assert "import onchain" not in src and "onchain.facts" not in src and "from onchain" not in src, n + " calls the on-chain module (it must stay OFF)"
+assert cfg.apply({"ONCHAIN": {"hours": 0}}), "hours 0 is refused"
+assert cfg.apply({"ONCHAIN": {"on": True, "big_usd": "1000"}}) == [] and cfg.ONCHAIN["on"] is True and cfg.ONCHAIN["big_usd"] == 1000
+cfg.reset()
+assert cfg.ONCHAIN["on"] is False, "reset brings the switch back to OFF"
+cfg.ONCHAIN["on"] = True  # from here the module is on for the test
+
+# 1) the real token wins over a thin fake with the same ticker; pairs of the same token are summed
+O.GET = ds([pair("AAA", "0xfake", 30000), pair("AAA", "0xreal", 300000), pair("AAA", "0xreal", 200000), pair("AAAB", "0xother", 9e9)])
+s = O.spot_summary("AAA")
+assert s["found"] and s["token"] == "0xreal" and s["chain"] == "ethereum" and s["liq_usd"] == 500000 and s["ambiguous"] is False, s
+assert s["vol"]["h1"] == 40000 and s["buys_1h"] == 240 and s["sells_1h"] == 80 and s["buy_share_1h"] == 75.0 and s["chg"]["h1"] == 12.5 and 1.9 < s["age_h"] < 2.1, s
+
+# 2) a second token with similar liquidity = ambiguous warning; too thin = not found; unknown ticker = None
+O.GET = ds([pair("AAA", "0xa", 400000), pair("AAA", "0xb", 300000)])
+assert O.spot_summary("AAA")["ambiguous"] is True
+O.GET = ds([pair("AAA", "0xa", 5000)])
+t = O.spot_summary("AAA")
+assert t["found"] is False and "below the minimum" in t["reason"]
+O.GET = ds([pair("ZZZ", "0xa", 9e6)])
+assert O.spot_summary("AAA") is None and O.spot_summary("!!") is None
+
+# 3) futures name 1000PEPE is searched as PEPE
+ASKED.clear()
+O.GET = ds([pair("PEPE", "0xp", 1e6)])
+assert O.spot_summary("1000PEPE")["found"] and ASKED[-1].endswith("q=PEPE"), ASKED
+
+# 4) big transfers (Etherscan): key needed, EVM only, old rows ignored, USD = amount x price, key never leaks
+now = int(time.time())
+def tx(value, hours_ago, dec="18"):
+    return {"timeStamp": str(now - int(hours_ago * 3600)), "value": str(value), "tokenDecimal": dec, "from": "0xfrom", "to": "0xto", "hash": "0xh%d" % value}
+assert "no Etherscan key" in O.big_transfers("ethereum", "0xreal", 2.0)["skipped"]
+assert "not an EVM" in O.big_transfers("solana", "So1", 2.0)["skipped"]
+for bad in ("short", "has space and !!! symbols 123456789", ""):
+    if bad:
+        try:
+            store.onchain_save({"etherscan": bad}); assert False, "bad key accepted"
+        except ValueError:
+            pass
+KEY = "ABCDEFGHIJKLMNOPQRSTUVWXYZ012345AB"
+store.onchain_save({"etherscan": KEY})
+g = store.onchain_get()
+assert g["has_etherscan"] and KEY not in str(g) and "etherscan" not in g, g
+def es(result, status="1"):
+    def get(url):
+        assert KEY in url and "action=tokentx" in url and "chainid=1" in url and "contractaddress=0xreal" in url, url
+        return {"status": status, "message": "OK", "result": result}
+    return get
+O.GET = es([tx(30000 * 10**18, 1), tx(1000 * 10**18, 2), tx(99999 * 10**18, 30), tx(10**18 * 5, 3)])
+r = O.big_transfers("ethereum", "0xreal", 2.0)
+assert r["n"] == 3 and r["largest"]["usd"] == 60000 and [b["usd"] for b in r["big"]] == [60000] and r["capped"] is False and r["total_usd"] == 62010, r
+assert r["largest"]["ago_h"] == 1.0
+O.GET = es("Max rate limit reached " + KEY, "0")
+e = O.big_transfers("ethereum", "0xreal", 2.0)
+assert "error" in e and KEY not in str(e), e
+O.GET = es("No transactions found", "0")
+assert O.big_transfers("ethereum", "0xreal", 2.0)["n"] == 0
+
+# 5) facts(): both parts together, notes in plain words, and it NEVER raises
+def both(url):
+    return ds([pair("AAA", "0xreal", 500000)])(url) if "dexscreener" in url else es([tx(30000 * 10**18, 1)])(url)
+O.GET = both
+f = O.facts("AAA")
+assert f["spot"]["found"] and f["transfers"]["largest"]["usd"] == 60000 and any("largest $60,000" in n for n in f["notes"]), f["notes"]
+store.onchain_save({"clear": True})
+f = O.facts("AAA")
+assert any("transfers not checked" in n for n in f["notes"]) and f["spot"]["found"]
+def boom(url):
+    raise OSError("network down")
+O.GET = boom
+f = O.facts("AAA")
+assert f["spot"] is None and any("failed" in n for n in f["notes"]), f
+cfg.ONCHAIN["on"] = False
+assert O.facts("AAA") is None
+print("ON-CHAIN MODULE: ALL TESTS PASSED (fake data only, module stays OFF)")

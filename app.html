@@ -346,6 +346,7 @@ function inbox(){
    <div class="dr" style="margin-top:10px"><span>Hit-rate today</span><b>${s.rate==null?'-':s.rate+'%'}</b></div>
    <div class="dr"><span>Last 24h (all)</span><b>${s.ticked_total} / ${s.total}</b></div>
    <small>Trigger: A = 5m volume, B = 1h volume, F = fast lane, S = old sensors</small></div>`
+   +(d.hits&&d.hits.length?`<div class="card"><h3>Pumped coins (${d.hits.length})</h3><small>तुमने ✓ किए coins, हमेशा के लिए सेव: सिर्फ नाम और alert का समय।</small>${d.hits.map(h=>`<div class="dr"><span>${esc(h.sym)}USDT</span><b>${tm(h.ts)}</b></div>`).join('')}</div>`:'')
    +(d.items.map(e=>`<div class="card"><div class="row" style="align-items:center"><button class="b ${e.tick?'p':''}" data-tk="${e.id}" data-on="${e.tick?0:1}" aria-label="pumped">✓</button><b class="grow" style="margin-left:8px">${esc(e.sym)}USDT</b><span class="pill">${esc(e.trig)}${e.n>1?' #'+e.n:''}</span></div>
     <small>${tm(e.ts)}</small>
     <div class="dr"><span>Price at alert</span><b>${esc(e.price)}</b></div>
@@ -511,8 +512,8 @@ function editor(s){
 
 /* ---------------- Settings ---------------- */
 async function settings(){
- setMain('<div id="s-ai">'+skRows(2)+'</div><div id="s-wl"></div><div id="s-https"></div><div id="s-tg"></div><div id="s-pw"></div><div id="s-h"></div>');
- aiKeys();wl();hs();tg();pw();health();TIMER=setInterval(health,5000)}
+ setMain('<div id="s-ai">'+skRows(2)+'</div><div id="s-wl"></div><div id="s-https"></div><div id="s-tg"></div><div id="s-oc"></div><div id="s-pw"></div><div id="s-h"></div>');
+ aiKeys();wl();hs();tg();oc();pw();health();TIMER=setInterval(health,5000)}
 const note=(id,t,ok)=>{const e=$('#'+id);if(e){e.className=ok?'ok':'bad';e.textContent=t}};
 async function aiKeys(){
  try{const d=await api('/api/keys');
@@ -549,6 +550,12 @@ async function tg(){
   $('#tsv').onclick=async()=>{try{await post('/api/telegram',{token:$('#tt').value,chat_id:$('#tc').value});note('tx','Saved',1);tg()}catch(e){note('tx',e.message,0)}};
   $('#tts').onclick=async()=>{try{const r=await post('/api/telegram/test');note('tx',r.ok?'Message sent':r.error,r.ok)}catch(e){note('tx',e.message,0)}};
  }catch(e){$('#s-tg').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}}
+async function oc(){
+ try{const t=await api('/api/onchain/keys');
+  $('#s-oc').innerHTML=`<div class="card"><h3>On-chain key (Etherscan)</h3><small>Free key from etherscan.io (Sign up, then API Keys, Add). Abhi on-chain check BAND hai, key sirf save hoti hai; AI jodne par chalega.</small><input id="ok" placeholder="${t.has_etherscan?'Key saved '+esc(t.masked)+' (paste to replace)':'Etherscan API key'}" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="row"><button class="b p" id="osv">Save</button>${t.has_etherscan?'<button class="b" id="ocl">Remove</button>':''}<span id="ox"></span></div></div>`;
+  $('#osv').onclick=async()=>{try{await post('/api/onchain/keys',{etherscan:$('#ok').value});note('ox','Saved',1);oc()}catch(e){note('ox',e.message,0)}};
+  if($('#ocl'))$('#ocl').onclick=async()=>{try{await post('/api/onchain/keys',{clear:1});oc()}catch(e){note('ox',e.message,0)}};
+ }catch(e){$('#s-oc').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}}
 function pw(){$('#s-pw').innerHTML='<div class="card"><h3>Password</h3><input id="pc" type="password" placeholder="Current password"><input id="pn" type="password" placeholder="New password (10+ characters)"><button class="b p" id="pv">Change</button> <span id="px"></span></div>';
  $('#pv').onclick=async()=>{try{await post('/api/admin/password',{current:$('#pc').value,password:$('#pn').value});note('px','Changed',1)}catch(e){note('px',e.message,0)}}}
 function liveCard(h){const L=h.live||{},b=L.board||{},s=L.scanner||{};
