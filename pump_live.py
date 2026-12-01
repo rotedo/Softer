@@ -482,10 +482,52 @@ def send_alert(pair, text, ctx, ref=None):
     if not (cfg.AIGATE["on"] and _ai_keys()):
         _tg(text)
         return
-    threading.Thread(target=_gated, args=(pair, text, ctx, ref if ref is not None else {}), daemon=True, name="ai-gate").start()
+    pid = _pending_add(pair, text)
+    threading.Thread(target=_gated, args=(pair, text, ctx, ref if ref is not None else {}, pid), daemon=True, name="ai-gate").start()
 
 
-def _gated(pair, text, ctx, ref):
+_PL = threading.Lock()
+
+
+def _pending_add(pair, text):
+    """an alert waiting for the AI is kept in kv 'pump_pending' (only pair + text, gone as soon as it is sent) so a server restart can never swallow it"""
+    pid = "%d-%s" % (int(time.time() * 1000), pair)
+    try:
+        import store
+        with _PL:
+            q = store.kv_get("pump_pending", []) or []
+            q.append({"id": pid, "pair": pair, "text": text, "ts": time.time()})
+            store.kv_set("pump_pending", q[-50:])
+    except Exception as e:
+        logging.warning("pending save failed: %s", e)
+    return pid
+
+
+def _pending_done(pid):
+    try:
+        import store
+        with _PL:
+            store.kv_set("pump_pending", [r for r in (store.kv_get("pump_pending", []) or []) if r.get("id") != pid])
+    except Exception as e:
+        logging.warning("pending clear failed: %s", e)
+
+
+def pending_flush():
+    """on startup: alerts that were still waiting for the AI when the server stopped are sent now, as plain text (the alert is never lost)"""
+    try:
+        import store
+        with _PL:
+            q = store.kv_get("pump_pending", []) or []
+            store.kv_set("pump_pending", [])
+        for r in q:
+            _tg(r["text"] + "\n(server restarted, AI step skipped)")
+        return len(q)
+    except Exception as e:
+        logging.warning("pending flush failed: %s", e)
+        return 0
+
+
+def _gated(pair, text, ctx, ref, pid=None):
     box = {}
 
     def work():
@@ -500,6 +542,7 @@ def _gated(pair, text, ctx, ref):
     r = box.get("r")
     ST["ai_last"] = (f"{r['pct']}%" if r else (box.get("err") or ("no answer in %ss" % cfg.AIGATE["wait_sec"] if w.is_alive() else "no number in the answer")))
     _tg(text + (f"\n🤖 AI chance: {r['pct']}%" if r else ""))
+    _pending_done(pid)  # send first, clear after: if the process dies in between, a duplicate is better than a lost alert
     if r:
         inbox_set_chance(ref.get("id"), r["pct"])
 
@@ -711,6 +754,7 @@ def cycle():
 async def loop():
     """runs 24x7 with the server; scans only while ON"""
     cfg.load_saved()
+    pending_flush()
     threading.Thread(target=fast_run, daemon=True, name="fast-lane").start()
     while True:
         now = time.time()

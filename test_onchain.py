@@ -2,6 +2,7 @@
 Proves: only the AI step (ai_gate.py) calls it and the switch cfg.ONCHAIN['on'] works, picks the real token among same-ticker fakes, reads DEX numbers, reads big transfers
 (Etherscan first, Blockscout as fallback), skips cleanly without a key / on chains no saved key covers, never raises, never leaks a key, and the keys are validated and stored."""
 import glob, os, sys, tempfile, time
+from datetime import datetime, timezone
 TMP = tempfile.mkdtemp()
 os.environ.update(DB_PATH=os.path.join(TMP, "orderflow.db"), APP_DB=os.path.join(TMP, "app.db"), PUMP_DATA_DIR=os.path.join(TMP, "pump_data"))
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -27,7 +28,7 @@ cfg.ONCHAIN["on"] = False
 assert O.facts("AAA") is None, "switched off = no facts, no network"
 for f in glob.glob(os.path.join(HERE, "*.py")):
     n = os.path.basename(f)
-    if n in ("onchain.py", "ai_gate.py") or n.startswith("test_"):
+    if n in ("onchain.py", "ai_gate.py", "chain_scan.py") or n.startswith("test_"):
         continue
     src = open(f, encoding="utf-8").read()
     assert "import onchain" not in src and "onchain.facts" not in src and "from onchain" not in src, n + " uses the on-chain module (only ai_gate.py may)"
@@ -125,13 +126,46 @@ for bad in ("x", "bad key with spaces 12345678"):
 store.onchain_save({"etherscan": KEY, "clear": "blockscout"})
 assert not {i["name"]: i for i in store.onchain_get()["items"]}["blockscout"]["has"], "one key can be removed on its own"
 
-# 5) facts(): both parts together, notes in plain words, and it NEVER raises
+# 4c) GeckoTerminal DEX trades (no key, any chain): buys vs sells, biggest trade, busiest wallet, old / anomalous rows ignored
+def gt_row(kind, usd, hours_ago, wallet="0xwhale1234567890abcd", anomalous=False):
+    ts = datetime.fromtimestamp(now - hours_ago * 3600, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return {"attributes": {"kind": kind, "volume_in_usd": str(usd), "block_timestamp": ts, "tx_from_address": wallet, "tx_hash": "0xt%d" % usd, "is_anomalous": anomalous}}
+def gt(rows):
+    def get(url):
+        assert "geckoterminal" in url and "/networks/bsc/pools/0xppool/trades" in url, url
+        return {"data": rows}
+    return get
+O.GET = gt([gt_row("buy", 80000, 1), gt_row("buy", 2000, 2, "0xsmall0000000000000000"), gt_row("sell", 5000, 3, "0xother0000000000000000"), gt_row("buy", 9e6, 2, anomalous=True), gt_row("sell", 9e6, 40)])
+r = O.dex_trades("bsc", "0xppool")
+assert r["buys"] == 2 and r["sells"] == 1 and r["buy_usd"] == 82000 and r["sell_usd"] == 5000 and r["net_usd"] == 77000 and r["capped"] is False, r
+assert r["largest"]["usd"] == 80000 and r["largest"]["ago_h"] == 1.0 and [b["usd"] for b in r["big"]] == [80000], r
+assert r["top_wallet"]["wallet"].startswith("0xwhale") and r["top_wallet"]["share"] == 92.0, r
+assert "skipped" in O.dex_trades("unknownchain", "0xp") and "skipped" in O.dex_trades("bsc", None)
+O.GET = lambda url: {"oops": 1}
+assert "error" in O.dex_trades("bsc", "0xppool")
+O.GET = gt([gt_row("buy", 1000, 1)] * 300)
+assert O.dex_trades("bsc", "0xppool")["capped"] is True
+O.GET = gt([])
+assert O.dex_trades("bsc", "0xppool")["n"] == 0
+
+# 5) facts(): all parts together, notes in plain words, each step fails on its own, and it NEVER raises
 cfg.ONCHAIN["on"] = True
 def both(url):
+    if "geckoterminal" in url:
+        return {"data": [gt_row("buy", 80000, 1), gt_row("sell", 5000, 3)]}
     return ds([pair("AAA", "0xreal", 500000)])(url) if "dexscreener" in url else es([tx(30000 * 10**18, 1)])(url)
 O.GET = both
 f = O.facts("AAA")
 assert f["spot"]["found"] and f["transfers"]["largest"]["usd"] == 60000 and any("largest $60,000" in n for n in f["notes"]), f["notes"]
+assert f["trades"]["buys"] == 1 and any("DEX trades" in n and "net +$75,000" in n for n in f["notes"]) and any("largest trade: buy $80,000" in n for n in f["notes"]), f["notes"]
+def gt_down(url):
+    if "geckoterminal" in url:
+        raise OSError("gt down")
+    return both(url)
+O.GET = gt_down
+f = O.facts("AAA")
+assert any("DEX trades check failed" in n for n in f["notes"]) and f["transfers"]["largest"]["usd"] == 60000, "a failing GeckoTerminal does not hide the transfers"
+O.GET = both
 store.onchain_save({"clear": True})
 f = O.facts("AAA")
 assert any("transfers not checked" in n for n in f["notes"]) and f["spot"]["found"]

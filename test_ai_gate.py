@@ -118,6 +118,24 @@ time.sleep(1.6)
 assert sent == ["TXT"], "a late answer is never sent as a second alert"
 cfg.AIGATE["wait_sec"] = 90
 
+# 3b) restart safety: an alert waiting for the AI is kept on disk until it is sent; after a restart it is sent plain, never lost, never twice
+import store
+store.kv_set("pump_pending", [])
+ai_gate.analyze = lambda pair, text, c: {"pct": 50, "notes": []}
+sent.clear(); L.send_alert("B-AAA_USDT", "TXT", ctx, ref_row())
+assert wait(lambda: sent) and wait(lambda: store.kv_get("pump_pending", []) == []), "sent alert leaves no pending row"
+def hang(pair, text, c):
+    time.sleep(3); return None
+ai_gate.analyze = hang
+sent.clear(); L.send_alert("B-AAA_USDT", "LOST?", ctx, ref_row())
+time.sleep(0.2)
+pend = store.kv_get("pump_pending", [])
+assert len(pend) == 1 and pend[0]["text"] == "LOST?" and sent == [], pend
+assert L.pending_flush() == 1 and sent == ["LOST?\n(server restarted, AI step skipped)"] and store.kv_get("pump_pending", []) == [], sent
+assert L.pending_flush() == 0, "nothing is sent twice"
+time.sleep(0.1)
+cfg.AIGATE["wait_sec"] = 90
+
 # 4) the Inbox compares the AI's chance for coins you ticked vs the rest (is the AI worth anything?)
 L.INBOX.clear()
 ids = [L.inbox_add("B-C%d_USDT" % k, 1.0, "A", 10, 8, 5, ["x"], 1) for k in range(3)]

@@ -200,8 +200,8 @@ ONCHAIN_INFO = [
      "etherscan.io: Sign up, log in, then 'API Keys' > 'Add'. Free: 3 calls/sec, 100,000 calls/day.", True),
     ("blockscout", "Blockscout", "Polygon, Arbitrum, Optimism (Base: docs disagree). One key for many chains; BNB is not covered",
      "dev.blockscout.com: Sign up, create a key (looks like proapi_...). Free: 5 calls/sec, 100,000 credits/day.", True),
-    ("toncenter", "TON Center", "TON chain coins", "docs.ton.org > TON Center > 'Get API key'. Free key: 10 calls/sec (without key 1/sec).", False),
-    ("helius", "Helius", "Solana coins", "helius.dev: Sign up, the Dashboard shows your API key. Free plan.", False),
+    ("toncenter", "TON Center", "TON chain coins (optional: DEX buys/sells already work without any key)", "docs.ton.org > TON Center > 'Get API key'. Free key: 10 calls/sec (without key 1/sec).", False),
+    ("helius", "Helius", "Solana coins (optional: DEX buys/sells already work without any key)", "helius.dev: Sign up, the Dashboard shows your API key. Free plan.", False),
 ]
 
 

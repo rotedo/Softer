@@ -1,13 +1,16 @@
-"""On-chain / DEX facts for a coin that is pumping. BUILT BUT SWITCHED OFF: cfg.ONCHAIN['on'] is False and nothing in the live scanner calls this file yet.
-It gets connected when the AI step is added. NOTHING is saved here (no candles, no transfers): every call fetches, summarises and forgets.
-  spot_summary(sym)  DexScreener, NO key, every chain: DEX volume, buys/sells, liquidity, price change of the coin's main token
-  big_transfers(...) Etherscan V2 (free key) or, when that fails / has no key, Blockscout PRO (free key): the largest recent transfers of that token. EVM chains only
-                     (TON Center / Helius keys can be saved in Settings, support for those chains comes later)
-  facts(sym)         both together as a small dict + plain-text notes. Returns None while the switch is off. Never raises."""
+"""On-chain / DEX facts for a coin that is pumping. Used ONLY by the AI step (ai_gate.py), which runs only when an AI key is saved; cfg.ONCHAIN['on'] is the switch.
+NOTHING is saved here (no candles, no trades, no transfers): every call fetches, summarises and forgets.
+  spot_summary(sym)  DexScreener, NO key, every chain: DEX volume, buys/sells, liquidity, price change of the coin's main token (+ its main pool)
+  dex_trades(...)    GeckoTerminal, NO key, every chain (BNB, Solana, TON, ...): buys vs sells and the biggest trades / wallets of the main pool (newest 300 trades of 24h)
+  big_transfers(...) Etherscan V2 (free key) or, when that fails / has no key, Blockscout PRO (free key): the largest recent token transfers. EVM chains only
+  facts(sym)         all together as a small dict + plain-text notes. Returns None while the switch is off. Never raises."""
 import json, re, time, urllib.parse, urllib.request
+from datetime import datetime, timezone
 import pump_config as cfg
 
 DS = "https://api.dexscreener.com"
+GT = "https://api.geckoterminal.com/api/v2"  # keyless public API (about 10 calls/min per IP: one call per alert is far below that)
+GT_NET = {"ethereum": "eth", "bsc": "bsc", "base": "base", "solana": "solana", "ton": "ton", "arbitrum": "arbitrum", "polygon": "polygon_pos", "optimism": "optimism", "avalanche": "avax"}  # DexScreener chainId -> GeckoTerminal network id
 ES = "https://api.etherscan.io/v2/api"
 BS = "https://api.blockscout.com/v2/api"  # Etherscan-compatible; key looks like proapi_...; chain given as chain_id
 BS_CHAINS = {"polygon", "arbitrum", "optimism", "base"}  # BNB Chain is not on Blockscout (docs); Base is listed inconsistently, a failure just shows up in the notes
@@ -60,11 +63,58 @@ def spot_summary(sym):
     tx = lambda k, s: sum(_n(((p.get("txns") or {}).get(k) or {}).get(s)) for p in ps)
     b1, s1, b24, s24 = tx("h1", "buys"), tx("h1", "sells"), tx("h24", "buys"), tx("h24", "sells")
     born = [p["pairCreatedAt"] for p in ps if p.get("pairCreatedAt")]
-    return {"found": True, "sym": sym, "chain": chain, "token": addr, "price": _n(top.get("priceUsd")), "liq_usd": round(total), "fdv": _n(top.get("fdv")),
+    return {"found": True, "sym": sym, "chain": chain, "token": addr, "pair": top.get("pairAddress"), "price": _n(top.get("priceUsd")), "liq_usd": round(total), "fdv": _n(top.get("fdv")),
             "vol": vol, "buys_1h": int(b1), "sells_1h": int(s1), "buys_24h": int(b24), "sells_24h": int(s24), "buy_share_1h": round(100 * b1 / (b1 + s1), 1) if b1 + s1 else None,
             "chg": {k: (top.get("priceChange") or {}).get(k) for k in ("h1", "h6", "h24")},
             "age_h": round((time.time() * 1000 - min(born)) / 3600000, 1) if born else None,
             "ambiguous": len(ranked) > 1 and liq(ranked[1][1]) >= 0.5 * total}
+
+
+def _ts(s):
+    d = datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+    return (d if d.tzinfo else d.replace(tzinfo=timezone.utc)).timestamp()
+
+
+def dex_trades(chain, pair, hours=None):
+    """who is buying / selling on the coin's main DEX pool, any chain, no key. GeckoTerminal returns the newest 300 trades of the last 24h ('capped' = the window may be shorter).
+    top_wallet = the single wallet with the most volume and its share of all volume (a few wallets doing most of the volume = a warning sign)."""
+    net = GT_NET.get(chain)
+    if not net:
+        return {"skipped": "no GeckoTerminal network known for chain '%s'" % chain}
+    if not pair:
+        return {"skipped": "no pool address"}
+    d = GET("%s/networks/%s/pools/%s/trades" % (GT, net, urllib.parse.quote(str(pair), safe="")))
+    rows = d.get("data")
+    if not isinstance(rows, list):
+        return {"error": "unexpected answer from GeckoTerminal"}
+    now, hrs = time.time(), hours or cfg.ONCHAIN["hours"]
+    t, wal, big = {"buy": [0, 0.0], "sell": [0, 0.0]}, {}, []
+    for r in rows:
+        a = (r or {}).get("attributes") or {}
+        k = a.get("kind")
+        try:
+            if a.get("is_anomalous") or k not in t:
+                continue
+            ts, usd = _ts(a["block_timestamp"]), float(a.get("volume_in_usd") or 0)
+        except (KeyError, TypeError, ValueError):
+            continue
+        if now - ts > hrs * 3600:
+            continue
+        t[k][0] += 1
+        t[k][1] += usd
+        w = str(a.get("tx_from_address") or "")
+        wal[w] = wal.get(w, 0.0) + usd
+        big.append({"kind": k, "usd": round(usd), "wallet": w, "ago_h": round((now - ts) / 3600, 1), "tx": a.get("tx_hash", "")})
+    big.sort(key=lambda r: -r["usd"])
+    total = t["buy"][1] + t["sell"][1]
+    tw = max(wal.items(), key=lambda kv: kv[1]) if wal else None
+    return {"n": t["buy"][0] + t["sell"][0], "buys": t["buy"][0], "sells": t["sell"][0], "buy_usd": round(t["buy"][1]), "sell_usd": round(t["sell"][1]), "net_usd": round(t["buy"][1] - t["sell"][1]),
+            "largest": big[0] if big else None, "big": [r for r in big if r["usd"] >= cfg.ONCHAIN["big_usd"]][:5],
+            "top_wallet": {"wallet": tw[0], "usd": round(tw[1]), "share": round(100 * tw[1] / total, 1)} if tw and total > 0 else None, "capped": len(rows) >= 300}
+
+
+def _short(w):
+    return (w[:6] + "…" + w[-4:]) if len(w) > 12 else (w or "?")
 
 
 def _sources(chain, token):
@@ -124,26 +174,46 @@ def facts(sym):
     """everything we can learn about this coin on-chain, as data + short notes. None while cfg.ONCHAIN['on'] is False. Never raises."""
     if not cfg.ONCHAIN.get("on"):
         return None
-    out = {"sym": sym, "spot": None, "transfers": None, "notes": []}
+    out = {"sym": sym, "spot": None, "trades": None, "transfers": None, "notes": []}
     N = out["notes"]
+    fmt = lambda v: format(v, ",")
     try:
         s = out["spot"] = spot_summary(sym)
-        if not s:
-            N.append("no DEX token found for this ticker (maybe only on exchanges)")
-        elif not s["found"]:
-            N.append(s["reason"])
-        else:
-            N.append("DEX (%s): liquidity $%s, volume 1h $%s / 24h $%s, 1h buys %d vs sells %d" % (s["chain"], format(s["liq_usd"], ","), format(s["vol"]["h1"], ","), format(s["vol"]["h24"], ","), s["buys_1h"], s["sells_1h"]))
-            if s["ambiguous"]:
-                N.append("WARNING: another token with the same ticker has similar liquidity, this may be the wrong coin")
-            t = out["transfers"] = big_transfers(s["chain"], s["token"], s["price"])
-            if t.get("skipped") or t.get("error"):
-                N.append("transfers not checked: " + (t.get("skipped") or t["error"]))
-            elif t["largest"]:
-                L = t["largest"]
-                N.append("%d transfers in the window (total $%s), largest $%s %.1fh ago%s" % (t["n"], format(t["total_usd"], ","), format(L["usd"], ","), L["ago_h"], " (newest 100 only)" if t["capped"] else ""))
-            else:
-                N.append("no transfers found in the window")
     except Exception as e:
         N.append("on-chain check failed: %s: %s" % (type(e).__name__, str(e)[:100]))
+        return out
+    if not s:
+        N.append("no DEX token found for this ticker (maybe only on exchanges)")
+        return out
+    if not s["found"]:
+        N.append(s["reason"])
+        return out
+    N.append("DEX (%s): liquidity $%s, volume 1h $%s / 24h $%s, 1h buys %d vs sells %d" % (s["chain"], fmt(s["liq_usd"]), fmt(s["vol"]["h1"]), fmt(s["vol"]["h24"]), s["buys_1h"], s["sells_1h"]))
+    if s["ambiguous"]:
+        N.append("WARNING: another token with the same ticker has similar liquidity, this may be the wrong coin")
+    try:  # who trades on the main pool (every chain, no key)
+        t = out["trades"] = dex_trades(s["chain"], s.get("pair"))
+        if t.get("skipped") or t.get("error"):
+            N.append("DEX trades not checked: " + (t.get("skipped") or t["error"]))
+        elif t["n"]:
+            N.append("DEX trades%s: %d buys $%s vs %d sells $%s (net %s$%s)" % (" (newest 300)" if t["capped"] else "", t["buys"], fmt(t["buy_usd"]), t["sells"], fmt(t["sell_usd"]), "+" if t["net_usd"] >= 0 else "-", fmt(abs(t["net_usd"]))))
+            L = t["largest"]
+            N.append("largest trade: %s $%s by %s, %.1fh ago" % (L["kind"], fmt(L["usd"]), _short(L["wallet"]), L["ago_h"]))
+            if t["top_wallet"]:
+                N.append("busiest wallet %s did %s%% of the trade volume ($%s)" % (_short(t["top_wallet"]["wallet"]), t["top_wallet"]["share"], fmt(t["top_wallet"]["usd"])))
+        else:
+            N.append("no DEX trades found in the window")
+    except Exception as e:
+        N.append("DEX trades check failed: %s: %s" % (type(e).__name__, str(e)[:100]))
+    try:  # token transfers between wallets (EVM chains, needs an Etherscan / Blockscout key)
+        t = out["transfers"] = big_transfers(s["chain"], s["token"], s["price"])
+        if t.get("skipped") or t.get("error"):
+            N.append("transfers not checked: " + (t.get("skipped") or t["error"]))
+        elif t["largest"]:
+            L = t["largest"]
+            N.append("%d transfers in the window (total $%s), largest $%s %.1fh ago%s" % (t["n"], fmt(t["total_usd"]), fmt(L["usd"]), L["ago_h"], " (newest 100 only)" if t["capped"] else ""))
+        else:
+            N.append("no transfers found in the window")
+    except Exception as e:
+        N.append("transfers check failed: %s: %s" % (type(e).__name__, str(e)[:100]))
     return out
