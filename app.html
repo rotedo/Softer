@@ -344,7 +344,7 @@ function inbox(){
   $('#ibx').innerHTML=`<div class="card"><h3>24h Alert Inbox</h3><small>हर अलर्ट 24 घंटे रहता है, फिर अपने आप delete। जो coin सच में pump हुआ उस पर ✓ लगाओ।</small>
    <div class="grid2" style="margin:10px 0 0"><div class="card" style="text-align:center;margin:0"><div class="big">${s.today}</div><small>alerts today</small></div><div class="card" style="text-align:center;margin:0"><div class="big">${s.ticked}</div><small>ticked</small></div></div>
    <div class="dr" style="margin-top:10px"><span>Hit-rate today</span><b>${s.rate==null?'-':s.rate+'%'}</b></div>
-   <div class="dr"><span>Last 24h (all)</span><b>${s.ticked_total} / ${s.total}</b></div>
+   <div class="dr"><span>Last 24h (all)</span><b>${s.ticked_total} / ${s.total}</b></div>${d.ai&&d.ai.n?`<div class="dr"><span>AI chance: ticked vs others</span><b>${d.ai.avg_ticked==null?'-':d.ai.avg_ticked+'%'} vs ${d.ai.avg_other==null?'-':d.ai.avg_other+'%'}</b></div>`:''}
    <small>Trigger: A = 5m volume, B = 1h volume, F = fast lane, S = old sensors</small></div>`
    +(d.hits&&d.hits.length?`<div class="card"><h3>Pumped coins (${d.hits.length})</h3><small>तुमने ✓ किए coins, हमेशा के लिए सेव: सिर्फ नाम और alert का समय।</small>${d.hits.map(h=>`<div class="dr"><span>${esc(h.sym)}USDT</span><b>${tm(h.ts)}</b></div>`).join('')}</div>`:'')
    +(d.items.map(e=>`<div class="card"><div class="row" style="align-items:center"><button class="b ${e.tick?'p':''}" data-tk="${e.id}" data-on="${e.tick?0:1}" aria-label="pumped">✓</button><b class="grow" style="margin-left:8px">${esc(e.sym)}USDT</b><span class="pill">${esc(e.trig)}${e.n>1?' #'+e.n:''}</span></div>
@@ -353,7 +353,7 @@ function inbox(){
     <div class="dr"><span>Volume</span><b>${e.vx==null?'-':e.vx+'x'}</b></div>
     <div class="dr"><span>1h move</span><b>${sg(e.m1)}</b></div>
     <div class="dr"><span>From 24h low</span><b>${sg(e.up)}</b></div>
-    <div class="dr"><span>Max after alert</span><b>${sg(e.max_pct)}</b></div>
+    <div class="dr"><span>Max after alert</span><b>${sg(e.max_pct)}</b></div>${e.chance==null?'':`<div class="dr"><span>AI chance</span><b>${e.chance}%</b></div>`}
     <div class="dr"><span>Sensors</span><b>${esc((e.sensors||[]).join(', ').replace(/_/g,' '))}</b></div></div>`).join('')||'<div class="card dim">अभी कोई अलर्ट नहीं।</div>');
   document.querySelectorAll('[data-tk]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await post('/api/inbox/tick',{id:+b.dataset.tk,on:b.dataset.on=='1'});load()}catch(e){b.disabled=false}})
  }catch(e){if($('#ibx'))$('#ibx').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}};
@@ -517,10 +517,10 @@ async function settings(){
 const note=(id,t,ok)=>{const e=$('#'+id);if(e){e.className=ok?'ok':'bad';e.textContent=t}};
 async function aiKeys(){
  try{const d=await api('/api/keys');
-  $('#s-ai').innerHTML=`<div class="card"><h3>AI keys</h3><small>Paste any key: Gemini, Claude, ChatGPT, OpenRouter, Groq. The provider and a working model are found automatically.</small>
+  $('#s-ai').innerHTML=`<div class="card"><h3>AI keys</h3><small>Paste any key: Gemini, Claude, ChatGPT, OpenRouter, Groq. Free providers (NVIDIA, Mistral, Cerebras, LLM7): pick the provider in the list, then paste the key. The provider and a working model are found automatically.</small>
   ${d.keys.map(k=>`<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line)"><div class="grow"><b>${esc(k.name)}</b> <span class="pill">${esc(k.provider||'')}</span> <span class="pill ${k.role=='chat'?'t1':''}">${k.role=='chat'?'main':k.role}</span><br><small>${esc(k.masked)}${k.model?' · '+esc(k.model):''}</small><div id="kt${k.id}" class="dim"></div></div><button class="b" data-kt="${k.id}">Test</button><button class="b d" data-kd="${k.id}">Delete</button></div>`).join('')||'<div class="dim" style="margin-top:8px">No key yet.</div>'}
   <input id="kn" placeholder="Name (e.g. Claude main)"><input id="kw" placeholder="What this AI does (optional), e.g. writes my scripts"><input id="kk" placeholder="API key" autocomplete="off" autocapitalize="off" spellcheck="false"><input id="km" placeholder="Model (optional, leave empty = automatic)">
-  <select id="kp"><option value="">Provider: automatic</option><option value="gemini">Gemini</option><option value="claude">Claude</option><option value="openai">ChatGPT</option><option value="openrouter">OpenRouter</option><option value="groq">Groq</option><option value="deepseek">DeepSeek</option><option value="custom">Other company (OpenAI-compatible API)</option></select><input id="kb" placeholder="Only for Other: base URL, e.g. https://api.example.com/v1">
+  <select id="kp"><option value="">Provider: automatic</option><option value="gemini">Gemini</option><option value="claude">Claude</option><option value="openai">ChatGPT</option><option value="openrouter">OpenRouter</option><option value="groq">Groq</option><option value="deepseek">DeepSeek</option><option value="nvidia">NVIDIA NIM (free)</option><option value="mistral">Mistral (free)</option><option value="cerebras">Cerebras (free)</option><option value="llm7">LLM7.io (free)</option><option value="freellmapi">FreeLLMAPI (my own router)</option><option value="custom">Other company (OpenAI-compatible API)</option></select><input id="kb" placeholder="Only for Other / FreeLLMAPI: base URL (FreeLLMAPI on this server: leave empty)">
   <select id="kr"><option value="chat">Main chat (used first)</option><option value="backup">Backup (used if others fail)</option><option value="scripts">Writes my scripts</option><option value="alerts">Alert notes</option><option value="voice">Voice typing</option><option value="off">Off</option></select>
   <button class="b p" id="ks">Save key</button> <span id="kx"></span></div>`;
   document.querySelectorAll('[data-kt]').forEach(b=>b.onclick=async()=>{const o=$('#kt'+b.dataset.kt);o.innerHTML=ld();try{const r=await post('/api/keys/test',{id:+b.dataset.kt});o.className=r.ok?'ok':'bad';o.textContent=r.detail}catch(e){o.className='bad';o.textContent=e.message}});
@@ -552,9 +552,11 @@ async function tg(){
  }catch(e){$('#s-tg').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}}
 async function oc(){
  try{const t=await api('/api/onchain/keys');
-  $('#s-oc').innerHTML=`<div class="card"><h3>On-chain key (Etherscan)</h3><small>Free key from etherscan.io (Sign up, then API Keys, Add). Abhi on-chain check BAND hai, key sirf save hoti hai; AI jodne par chalega.</small><input id="ok" placeholder="${t.has_etherscan?'Key saved '+esc(t.masked)+' (paste to replace)':'Etherscan API key'}" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="row"><button class="b p" id="osv">Save</button>${t.has_etherscan?'<button class="b" id="ocl">Remove</button>':''}<span id="ox"></span></div></div>`;
-  $('#osv').onclick=async()=>{try{await post('/api/onchain/keys',{etherscan:$('#ok').value});note('ox','Saved',1);oc()}catch(e){note('ox',e.message,0)}};
-  if($('#ocl'))$('#ocl').onclick=async()=>{try{await post('/api/onchain/keys',{clear:1});oc()}catch(e){note('ox',e.message,0)}};
+  $('#s-oc').innerHTML=`<div class="card"><h3>Blockchain keys</h3><small>बड़े transfers देखने के लिए free keys। हर chain का source अलग है, जिन chains के coins trade करते हो वही भरो। Keys सिर्फ server पर save होती हैं।</small>`
+  +t.items.map(i=>`<div style="padding:10px 0;border-top:1px solid var(--line)"><b>${esc(i.label)}</b> <span class="pill ${i.has?'t1':''}">${i.has?'saved '+esc(i.masked):'no key'}</span>${i.used?'':' <span class="pill">key only, support next</span>'}<br><small>${esc(i.chains)}</small><br><small>${esc(i.where)}</small>
+  <input id="ok-${i.name}" placeholder="${i.has?'Paste to replace':esc(i.label)+' API key'}" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="row"><button class="b p" data-os="${i.name}">Save</button>${i.has?`<button class="b" data-oc="${i.name}">Remove</button>`:''}<span id="ox-${i.name}"></span></div></div>`).join('')+'</div>';
+  document.querySelectorAll('[data-os]').forEach(b=>b.onclick=async()=>{const n=b.dataset.os;try{await post('/api/onchain/keys',{[n]:$('#ok-'+n).value});oc()}catch(e){note('ox-'+n,e.message,0)}});
+  document.querySelectorAll('[data-oc]').forEach(b=>b.onclick=async()=>{try{await post('/api/onchain/keys',{clear:b.dataset.oc});oc()}catch(e){note('ox-'+b.dataset.oc,e.message,0)}});
  }catch(e){$('#s-oc').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}}
 function pw(){$('#s-pw').innerHTML='<div class="card"><h3>Password</h3><input id="pc" type="password" placeholder="Current password"><input id="pn" type="password" placeholder="New password (10+ characters)"><button class="b p" id="pv">Change</button> <span id="px"></span></div>';
  $('#pv').onclick=async()=>{try{await post('/api/admin/password',{current:$('#pc').value,password:$('#pn').value});note('px','Changed',1)}catch(e){note('px',e.message,0)}}}

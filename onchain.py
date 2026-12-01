@@ -1,13 +1,16 @@
 """On-chain / DEX facts for a coin that is pumping. BUILT BUT SWITCHED OFF: cfg.ONCHAIN['on'] is False and nothing in the live scanner calls this file yet.
 It gets connected when the AI step is added. NOTHING is saved here (no candles, no transfers): every call fetches, summarises and forgets.
   spot_summary(sym)  DexScreener, NO key, every chain: DEX volume, buys/sells, liquidity, price change of the coin's main token
-  big_transfers(...) Etherscan V2, free key, EVM chains only: the largest recent transfers of that token
+  big_transfers(...) Etherscan V2 (free key) or, when that fails / has no key, Blockscout PRO (free key): the largest recent transfers of that token. EVM chains only
+                     (TON Center / Helius keys can be saved in Settings, support for those chains comes later)
   facts(sym)         both together as a small dict + plain-text notes. Returns None while the switch is off. Never raises."""
 import json, re, time, urllib.parse, urllib.request
 import pump_config as cfg
 
 DS = "https://api.dexscreener.com"
 ES = "https://api.etherscan.io/v2/api"
+BS = "https://api.blockscout.com/v2/api"  # Etherscan-compatible; key looks like proapi_...; chain given as chain_id
+BS_CHAINS = {"polygon", "arbitrum", "optimism", "base"}  # BNB Chain is not on Blockscout (docs); Base is listed inconsistently, a failure just shows up in the notes
 EVM = {"ethereum": 1, "bsc": 56, "base": 8453, "arbitrum": 42161, "polygon": 137, "optimism": 10, "avalanche": 43114}
 
 
@@ -23,10 +26,10 @@ def _n(v):
         return 0.0
 
 
-def _key():
+def _key(name="etherscan"):
     try:
         import store
-        return store.onchain_get(True).get("etherscan", "")
+        return store.onchain_key(name)
     except Exception:
         return ""
 
@@ -64,21 +67,43 @@ def spot_summary(sym):
             "ambiguous": len(ranked) > 1 and liq(ranked[1][1]) >= 0.5 * total}
 
 
+def _sources(chain, token):
+    q = {"module": "account", "action": "tokentx", "contractaddress": token, "page": 1, "offset": 100, "sort": "desc"}
+    out, k = [], _key("etherscan")
+    if k:
+        out.append(("Etherscan", ES, dict(q, chainid=EVM[chain], apikey=k), k))
+    k = _key("blockscout")
+    if k and chain in BS_CHAINS:
+        out.append(("Blockscout", BS, dict(q, chain_id=EVM[chain], apikey=k), k))
+    return out
+
+
 def big_transfers(chain, token, price, hours=None):
-    """largest transfers of the token in the last `hours` (Etherscan returns the newest 100 only; 'capped' = the window may be shorter than asked)"""
+    """largest transfers of the token in the last `hours`. Etherscan first, Blockscout if Etherscan refuses (e.g. a chain that is paid there).
+    The explorers return the newest 100 only ('capped' = the window may be shorter than asked)"""
     if chain not in EVM:
         return {"skipped": "chain '%s' is not an EVM chain, transfers need an explorer for that chain" % chain}
-    key = _key()
-    if not key:
-        return {"skipped": "no Etherscan key saved (Settings > On-chain key)"}
-    q = {"chainid": EVM[chain], "module": "account", "action": "tokentx", "contractaddress": token, "page": 1, "offset": 100, "sort": "desc", "apikey": key}
-    d = GET(ES + "?" + urllib.parse.urlencode(q))
-    res = d.get("result")
-    if not isinstance(res, list):
-        msg = str(res or d.get("message") or "")
-        if "no transactions" not in msg.lower():
-            return {"error": msg.replace(key, "***")[:140]}
-        res = []
+    srcs = _sources(chain, token)
+    if not srcs:
+        return {"skipped": "no Etherscan / Blockscout key saved that covers '%s' (Settings > Blockchain keys)" % chain}
+    errs, res, via = [], None, ""
+    for name, url, q, key in srcs:
+        try:
+            d = GET(url + "?" + urllib.parse.urlencode(q))
+        except Exception as e:
+            errs.append("%s: %s" % (name, type(e).__name__))
+            continue
+        r = d.get("result")
+        if isinstance(r, list):
+            res, via = r, name
+            break
+        msg = str(r or d.get("message") or "")
+        if "no transactions" in msg.lower():
+            res, via = [], name
+            break
+        errs.append("%s: %s" % (name, msg.replace(key, "***")[:100]))
+    if res is None:
+        return {"error": "; ".join(errs)[:220]}
     now, hrs = time.time(), hours or cfg.ONCHAIN["hours"]
     rows = []
     for t in res:
@@ -91,7 +116,7 @@ def big_transfers(chain, token, price, hours=None):
             continue
         rows.append({"usd": round(usd), "from": t.get("from", ""), "to": t.get("to", ""), "ago_h": round((now - ts) / 3600, 1), "tx": t.get("hash", "")})
     rows.sort(key=lambda r: -r["usd"])
-    return {"n": len(rows), "total_usd": sum(r["usd"] for r in rows), "largest": rows[0] if rows else None,
+    return {"n": len(rows), "total_usd": sum(r["usd"] for r in rows), "largest": rows[0] if rows else None, "via": via,
             "big": [r for r in rows if r["usd"] >= cfg.ONCHAIN["big_usd"]][:5], "capped": len(res) >= 100}
 
 

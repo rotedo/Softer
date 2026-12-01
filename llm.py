@@ -13,12 +13,22 @@ PROVIDERS = {
     "openrouter": {"label": "OpenRouter", "base": "https://openrouter.ai/api/v1"},
     "groq":       {"label": "Groq",       "base": "https://api.groq.com/openai/v1"},
     "deepseek":   {"label": "DeepSeek",   "base": "https://api.deepseek.com/v1"},
+    # free-tier providers (all OpenAI-compatible): choose the provider in Settings > AI keys and paste the key, the address is already filled in
+    "nvidia":     {"label": "NVIDIA NIM", "base": "https://integrate.api.nvidia.com/v1"},
+    "mistral":    {"label": "Mistral",    "base": "https://api.mistral.ai/v1"},
+    "cerebras":   {"label": "Cerebras",   "base": "https://api.cerebras.ai/v1"},
+    "llm7":       {"label": "LLM7.io",    "base": "https://api.llm7.io/v1"},
     "custom":     {"label": "Custom API", "base": ""},  # any OpenAI-compatible service: you give the address (base URL) in Settings
+    # your own FreeLLMAPI router (a separate program, github.com/tashfeenahmed/freellmapi) that stacks many free providers behind one key (looks like freellmapi-...).
+    # Address empty = FREELLM_LOCAL (same server). Model empty = "auto": the router itself picks the model, we never list or choose.
+    "freellmapi": {"label": "FreeLLMAPI", "base": ""},
 }
+FREELLM_LOCAL = "http://127.0.0.1:3001/v1"
 # best-first words used to choose among the models the provider lists
 PREFER = {
     "gemini": ["flash", "pro"], "claude": ["sonnet", "haiku", "opus"], "openai": ["gpt-5", "gpt-4.1", "gpt-4o", "mini"],
     "openrouter": ["claude", "gpt", "gemini"], "groq": ["llama", "mixtral"], "deepseek": ["chat"], "custom": ["chat", "gpt", "llama", "qwen"],
+    "nvidia": ["llama-3.3", "llama", "qwen", "deepseek"], "mistral": ["mistral-small", "mistral-large", "small", "large"], "cerebras": ["llama", "gpt-oss", "qwen"], "llm7": ["gpt", "deepseek", "glm"],
 }
 SKIP = ("embedding", "embed", "tts", "whisper", "image", "vision-preview", "audio", "realtime", "moderation", "transcribe", "dall", "imagen", "veo", "aqa", "learnlm", "gemma", "thinking-exp")
 RETRY = (401, 403, 408, 429, 500, 502, 503, 504, 529)
@@ -29,6 +39,8 @@ def detect(key):
     k = (key or "").strip()
     if k.startswith("AIza"):
         return "gemini"
+    if k.startswith("freellmapi-"):
+        return "freellmapi"
     if k.startswith("sk-ant-"):
         return "claude"
     if k.startswith("sk-or-"):
@@ -41,6 +53,8 @@ def detect(key):
 
 
 def _base(provider):
+    if provider == "freellmapi":
+        return (getattr(TL, "base", "") or FREELLM_LOCAL).rstrip("/")
     if provider == "custom":
         b = (getattr(TL, "base", "") or "").rstrip("/")
         if not b.startswith("http"):
@@ -81,6 +95,8 @@ def models(provider, key):
 
 
 def pick_model(provider, key, want=""):
+    if provider == "freellmapi":
+        return want or "auto"
     ids = models(provider, key)
     if want and want in ids:
         return want
@@ -123,6 +139,8 @@ def _call(provider, key, model, system, text, json_mode, timeout):
 
 def candidates(prov, key, want="", n=5):
     """models to try, best first. A model with no quota / retired / overloaded is simply skipped for the next one"""
+    if prov == "freellmapi":
+        return [want or "auto"]  # the router has its own fallback chain: one name is enough
     out = []
     if want:
         out.append(want)

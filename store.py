@@ -129,6 +129,10 @@ def gemini_keys(with_key=False):
 
 def _base_ok(b, provider):
     b = str(b or "").strip().rstrip("/")
+    if provider == "freellmapi":  # empty = same server (llm.FREELLM_LOCAL); plain http only for this machine itself, anything else must be https
+        if b and not re.match(r"(http://(127\.0\.0\.1|localhost)(:\d+)?|https://[\w.-]+(:\d+)?)(/[\w./-]*)?$", b):
+            raise ValueError("FreeLLMAPI: address must be http://127.0.0.1:3001/v1 (same server) or an https:// address")
+        return b
     if provider == "custom" and not re.match(r"https://[\w.-]+(:\d+)?(/[\w./-]*)?$", b):
         raise ValueError("Custom API: base URL must start with https:// (example: https://api.example.com/v1)")
     return b if provider == "custom" else ""
@@ -157,7 +161,8 @@ def gemini_key_save(d):
         if len(key) < 20:
             raise ValueError("paste the full API key")
         i = max([k["id"] for k in ks] + [0]) + 1
-        ks.append({"id": i, "name": name, "work": work, "role": role, "key": key, "model": str(d.get("model") or "").strip()[:80], "provider": d.get("provider") or "", "base": _base_ok(d.get("base"), d.get("provider"))})
+        prov = d.get("provider") or ("freellmapi" if key.startswith("freellmapi-") else "")  # a freellmapi-... key is never anything else
+        ks.append({"id": i, "name": name, "work": work, "role": role, "key": key, "model": str(d.get("model") or "").strip()[:80], "provider": prov, "base": _base_ok(d.get("base"), prov)})
     kv_set("gemini_keys", ks)
     return i
 
@@ -189,24 +194,38 @@ def telegram_save(d):
     kv_set("telegram", t)
 
 
-def onchain_get(with_secret=False):
+# keys for the on-chain facts (onchain.py): one per chain-data service. (name, label, chains, where to get it, used by the AI step now?)
+ONCHAIN_INFO = [
+    ("etherscan", "Etherscan", "Ethereum, plus the other EVM chains Etherscan keeps free (BNB / Base / Avalanche may need a paid plan)",
+     "etherscan.io: Sign up, log in, then 'API Keys' > 'Add'. Free: 3 calls/sec, 100,000 calls/day.", True),
+    ("blockscout", "Blockscout", "Polygon, Arbitrum, Optimism (Base: docs disagree). One key for many chains; BNB is not covered",
+     "dev.blockscout.com: Sign up, create a key (looks like proapi_...). Free: 5 calls/sec, 100,000 credits/day.", True),
+    ("toncenter", "TON Center", "TON chain coins", "docs.ton.org > TON Center > 'Get API key'. Free key: 10 calls/sec (without key 1/sec).", False),
+    ("helius", "Helius", "Solana coins", "helius.dev: Sign up, the Dashboard shows your API key. Free plan.", False),
+]
+
+
+def onchain_get():
     t = kv_get("onchain_keys", {}) or {}
-    k = t.get("etherscan", "")
-    d = {"masked": _mk(k), "has_etherscan": bool(k)}
-    if with_secret:
-        d["etherscan"] = k
-    return d
+    return {"items": [{"name": n, "label": lb, "chains": ch, "where": wh, "used": u, "has": bool(t.get(n)), "masked": _mk(t.get(n, ""))} for n, lb, ch, wh, u in ONCHAIN_INFO]}
+
+
+def onchain_key(name):
+    return (kv_get("onchain_keys", {}) or {}).get(name, "")
 
 
 def onchain_save(d):
+    """d: {name: key, ...} saves; {'clear': name} removes one (clear: 1 = the old Etherscan-only button)"""
     t = kv_get("onchain_keys", {}) or {}
-    if d.get("clear"):
-        t.pop("etherscan", None)
-    k = str(d.get("etherscan") or "").strip()
-    if k:
-        if not re.fullmatch(r"[A-Za-z0-9]{20,64}", k):
-            raise ValueError("that does not look like an Etherscan API key (about 34 letters and digits)")
-        t["etherscan"] = k
+    clear = d.get("clear")
+    if clear:
+        t.pop(clear if isinstance(clear, str) else "etherscan", None)
+    for n, lb, *_ in ONCHAIN_INFO:
+        k = str(d.get(n) or "").strip()
+        if k:
+            if not re.fullmatch(r"[A-Za-z0-9_\-]{16,100}", k):
+                raise ValueError("that does not look like a %s API key" % lb)
+            t[n] = k
     kv_set("onchain_keys", t)
 
 

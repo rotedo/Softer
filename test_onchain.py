@@ -1,6 +1,6 @@
 """ON-CHAIN module on FAKE data (no network). Run:  python3 test_onchain.py
-Proves: it is OFF by default and nothing calls it, picks the real token among same-ticker fakes, reads DEX numbers, reads big transfers,
-skips cleanly without a key / on non-EVM chains, never raises, never leaks the key, and the key is validated and stored."""
+Proves: only the AI step (ai_gate.py) calls it and the switch cfg.ONCHAIN['on'] works, picks the real token among same-ticker fakes, reads DEX numbers, reads big transfers
+(Etherscan first, Blockscout as fallback), skips cleanly without a key / on chains no saved key covers, never raises, never leaks a key, and the keys are validated and stored."""
 import glob, os, sys, tempfile, time
 TMP = tempfile.mkdtemp()
 os.environ.update(DB_PATH=os.path.join(TMP, "orderflow.db"), APP_DB=os.path.join(TMP, "app.db"), PUMP_DATA_DIR=os.path.join(TMP, "pump_data"))
@@ -21,19 +21,21 @@ def ds(pairs):
         raise AssertionError("unexpected url " + url)
     return get
 
-# 0) OFF by default, and nothing in the live code calls this module
-assert cfg.ONCHAIN["on"] is False and O.facts("AAA") is None
+# 0) the switch works, and ONLY the AI step (ai_gate.py) uses this module (the scanner itself never does)
+assert cfg.ONCHAIN["on"] is True, "default: on (the AI step needs it; without an AI key nothing calls it)"
+cfg.ONCHAIN["on"] = False
+assert O.facts("AAA") is None, "switched off = no facts, no network"
 for f in glob.glob(os.path.join(HERE, "*.py")):
     n = os.path.basename(f)
-    if n in ("onchain.py",) or n.startswith("test_"):
+    if n in ("onchain.py", "ai_gate.py") or n.startswith("test_"):
         continue
     src = open(f, encoding="utf-8").read()
-    assert "import onchain" not in src and "onchain.facts" not in src and "from onchain" not in src, n + " calls the on-chain module (it must stay OFF)"
+    assert "import onchain" not in src and "onchain.facts" not in src and "from onchain" not in src, n + " uses the on-chain module (only ai_gate.py may)"
 assert cfg.apply({"ONCHAIN": {"hours": 0}}), "hours 0 is refused"
 assert cfg.apply({"ONCHAIN": {"on": True, "big_usd": "1000"}}) == [] and cfg.ONCHAIN["on"] is True and cfg.ONCHAIN["big_usd"] == 1000
+cfg.ONCHAIN["on"] = False
 cfg.reset()
-assert cfg.ONCHAIN["on"] is False, "reset brings the switch back to OFF"
-cfg.ONCHAIN["on"] = True  # from here the module is on for the test
+assert cfg.ONCHAIN["on"] is True and cfg.ONCHAIN["big_usd"] == 50000, "reset brings back the defaults"
 
 # 1) the real token wins over a thin fake with the same ticker; pairs of the same token are summed
 O.GET = ds([pair("AAA", "0xfake", 30000), pair("AAA", "0xreal", 300000), pair("AAA", "0xreal", 200000), pair("AAAB", "0xother", 9e9)])
@@ -59,7 +61,7 @@ assert O.spot_summary("1000PEPE")["found"] and ASKED[-1].endswith("q=PEPE"), ASK
 now = int(time.time())
 def tx(value, hours_ago, dec="18"):
     return {"timeStamp": str(now - int(hours_ago * 3600)), "value": str(value), "tokenDecimal": dec, "from": "0xfrom", "to": "0xto", "hash": "0xh%d" % value}
-assert "no Etherscan key" in O.big_transfers("ethereum", "0xreal", 2.0)["skipped"]
+assert "no Etherscan / Blockscout key" in O.big_transfers("ethereum", "0xreal", 2.0)["skipped"]
 assert "not an EVM" in O.big_transfers("solana", "So1", 2.0)["skipped"]
 for bad in ("short", "has space and !!! symbols 123456789", ""):
     if bad:
@@ -70,7 +72,11 @@ for bad in ("short", "has space and !!! symbols 123456789", ""):
 KEY = "ABCDEFGHIJKLMNOPQRSTUVWXYZ012345AB"
 store.onchain_save({"etherscan": KEY})
 g = store.onchain_get()
-assert g["has_etherscan"] and KEY not in str(g) and "etherscan" not in g, g
+it = {i["name"]: i for i in g["items"]}
+assert list(it) == ["etherscan", "blockscout", "toncenter", "helius"], list(it)
+assert it["etherscan"]["has"] and not it["blockscout"]["has"] and KEY not in str(g), g
+assert all(i["where"] and i["chains"] and i["label"] for i in g["items"]), "every key says where to get it and which chains it covers"
+assert [it[n]["used"] for n in it] == [True, True, False, False], "TON / Solana keys are only stored for now"
 def es(result, status="1"):
     def get(url):
         assert KEY in url and "action=tokentx" in url and "chainid=1" in url and "contractaddress=0xreal" in url, url
@@ -86,7 +92,41 @@ assert "error" in e and KEY not in str(e), e
 O.GET = es("No transactions found", "0")
 assert O.big_transfers("ethereum", "0xreal", 2.0)["n"] == 0
 
+# 4b) Blockscout: used when Etherscan refuses, covers only the chains it lists, never leaks its key; TON / Solana keys are stored, not used yet
+BKEY = "proapi_ABCDEFGHIJKLMNOPQRST12"
+store.onchain_save({"blockscout": BKEY, "toncenter": "TONKEY1234567890ABCDEF", "helius": "helius-key-1234567890abcd"})
+assert store.onchain_key("toncenter") == "TONKEY1234567890ABCDEF" and store.onchain_key("etherscan") == KEY
+CALLS = []
+def two(etherscan_result):
+    def get(url):
+        CALLS.append("E" if "etherscan" in url else "B")
+        if "etherscan" in url:
+            return {"status": "0", "message": "NOTOK", "result": etherscan_result} if not isinstance(etherscan_result, list) else {"status": "1", "result": etherscan_result}
+        assert BKEY in url and "chain_id=137" in url and "action=tokentx" in url, url
+        return {"status": "1", "message": "OK", "result": [tx(40000 * 10**18, 2)]}
+    return get
+O.GET = two("Free API access is not supported for this chain. Please upgrade " + KEY)
+r = O.big_transfers("polygon", "0xreal", 2.0)
+assert r["via"] == "Blockscout" and r["largest"]["usd"] == 80000 and CALLS == ["E", "B"], (r, CALLS)
+CALLS.clear(); O.GET = two([tx(10**18, 1)])
+r = O.big_transfers("polygon", "0xreal", 2.0)
+assert r["via"] == "Etherscan" and CALLS == ["E"], "Blockscout is not called when Etherscan answers"
+CALLS.clear(); O.GET = two("Free API access is not supported for this chain")
+e = O.big_transfers("bsc", "0xreal", 2.0)  # BNB Chain: Blockscout does not cover it, only Etherscan is tried
+assert "error" in e and CALLS == ["E"] and KEY not in str(e) and BKEY not in str(e), (e, CALLS)
+store.onchain_save({"clear": "etherscan"})
+assert "no Etherscan / Blockscout key" in O.big_transfers("bsc", "0xreal", 2.0)["skipped"]
+assert O.big_transfers("polygon", "0xreal", 2.0)["via"] == "Blockscout", "Blockscout alone is enough for its chains"
+for bad in ("x", "bad key with spaces 12345678"):
+    try:
+        store.onchain_save({"blockscout": bad}); assert False, "bad key accepted"
+    except ValueError:
+        pass
+store.onchain_save({"etherscan": KEY, "clear": "blockscout"})
+assert not {i["name"]: i for i in store.onchain_get()["items"]}["blockscout"]["has"], "one key can be removed on its own"
+
 # 5) facts(): both parts together, notes in plain words, and it NEVER raises
+cfg.ONCHAIN["on"] = True
 def both(url):
     return ds([pair("AAA", "0xreal", 500000)])(url) if "dexscreener" in url else es([tx(30000 * 10**18, 1)])(url)
 O.GET = both
@@ -102,4 +142,4 @@ f = O.facts("AAA")
 assert f["spot"] is None and any("failed" in n for n in f["notes"]), f
 cfg.ONCHAIN["on"] = False
 assert O.facts("AAA") is None
-print("ON-CHAIN MODULE: ALL TESTS PASSED (fake data only, module stays OFF)")
+print("ON-CHAIN MODULE: ALL TESTS PASSED (fake data only)")

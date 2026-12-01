@@ -112,11 +112,29 @@ def inbox_add(pair, px, trig, vx, m1, up, sensors, n=1, from_t=None):
             while any(e["id"] == i for e in INBOX):
                 i += 1
             INBOX.insert(0, {"id": i, "ts": ts, "pair": pair, "sym": base(pair), "price": px, "trig": trig, "n": int(n), "vx": r1(vx), "m1": r1(m1), "up": r1(up),
-                             "sensors": list(sensors), "max_pct": 0.0, "from": int(from_t or ts // STEP * STEP), "tick": False})
+                             "sensors": list(sensors), "max_pct": 0.0, "from": int(from_t or ts // STEP * STEP), "tick": False, "chance": None})
             del INBOX[500:]
             _isave()
+            return i
     except Exception as e:
         logging.warning("inbox add failed: %s", e)
+    return None
+
+
+def inbox_set_chance(i, pct):
+    """the AI step's chance (%) for one alert (shown in the Inbox next to the tick). No-op if the entry is already gone."""
+    if i is None:
+        return
+    try:
+        _iload()
+        with IL:
+            for e in INBOX:
+                if e["id"] == i:
+                    e["chance"] = int(pct)
+                    _isave()
+                    return
+    except Exception as e:
+        logging.warning("inbox chance failed: %s", e)
 
 
 def inbox_follow():
@@ -193,7 +211,9 @@ def inbox_view(day_start_ms=None):
         items = [{k: v for k, v in e.items() if k != "from"} for e in INBOX]
     today = [e for e in items if e["ts"] >= day_start_ms]
     tk = sum(1 for e in today if e["tick"])
-    return {"items": items, "hits": _hits()[:200], "stats": {"today": len(today), "ticked": tk, "rate": round(100 * tk / len(today), 1) if today else None, "total": len(items), "ticked_total": sum(1 for e in items if e["tick"])}}
+    av = lambda xs: round(sum(xs) / len(xs)) if xs else None  # does the AI's chance really differ between coins you ticked and the others?
+    ch = [e for e in items if e.get("chance") is not None]
+    return {"items": items, "ai": {"n": len(ch), "avg_ticked": av([e["chance"] for e in ch if e["tick"]]), "avg_other": av([e["chance"] for e in ch if not e["tick"]])}, "hits": _hits()[:200], "stats": {"today": len(today), "ticked": tk, "rate": round(100 * tk / len(today), 1) if today else None, "total": len(items), "ticked_total": sum(1 for e in items if e["tick"])}}
 
 
 def diagnose(rec, peak, peak_min, trough, trough_min, end):
@@ -447,6 +467,43 @@ def _tg(text):
         return {"ok": False, "error": str(e)}
 
 
+def _ai_keys():
+    try:
+        import agents
+        return bool(agents.keys())
+    except Exception:
+        return False
+
+
+def send_alert(pair, text, ctx, ref=None):
+    """Sends one alert. AI step ON and an AI key saved: the AI first estimates the chance (%) from the alert's numbers + on-chain/DEX facts + news (waits at most
+    cfg.AIGATE['wait_sec'] seconds, in its own thread so the scanner never waits), then the alert goes out with one extra line. Otherwise it goes out right now, exactly
+    as before. The alert is ALWAYS sent: AI slow, AI error, no answer = no extra line. ref['id'] = the inbox row of this alert (filled by inbox_add)."""
+    if not (cfg.AIGATE["on"] and _ai_keys()):
+        _tg(text)
+        return
+    threading.Thread(target=_gated, args=(pair, text, ctx, ref if ref is not None else {}), daemon=True, name="ai-gate").start()
+
+
+def _gated(pair, text, ctx, ref):
+    box = {}
+
+    def work():
+        try:
+            import ai_gate
+            box["r"] = ai_gate.analyze(pair, text, ctx)
+        except Exception as e:
+            box["err"] = f"{type(e).__name__}: {e}"[:160]
+    w = threading.Thread(target=work, daemon=True, name="ai-gate-work")
+    w.start()
+    w.join(float(cfg.AIGATE["wait_sec"]))
+    r = box.get("r")
+    ST["ai_last"] = (f"{r['pct']}%" if r else (box.get("err") or ("no answer in %ss" % cfg.AIGATE["wait_sec"] if w.is_alive() else "no number in the answer")))
+    _tg(text + (f"\n🤖 AI chance: {r['pct']}%" if r else ""))
+    if r:
+        inbox_set_chance(ref.get("id"), r["pct"])
+
+
 def explain(pair, text):
     """2nd message: AI looks for possible reasons. Runs in its own thread so the alert is never delayed."""
     try:
@@ -515,10 +572,11 @@ def fast_run():
                 continue
             for b in fast_alerts(v["rows"]):
                 BIGST[b["pair"]] = {"n": b["n"], "px": b["px"], "t": time.time()}
-                _tg(fast_text(b))
+                ref = {}
+                send_alert(b["pair"], fast_text(b), {"trig": "F", "n": b["n"], "px": b["px"], "vx": b["vx"], "m1": b["c60"], "up": b["up"], "sensors": ["fast_move"]}, ref)
                 ST["recent"].insert(0, {"ts": int(time.time() * 1000), "sym": b["sym"], "score": 0, "price": b["px"], "reasons": {"fast_move": f"#{b['n']} 15m {b['c15']:+.0f}%, vol {b['vx']:.1f}x"}})
                 ST["big_n"] = ST.get("big_n", 0) + 1
-                inbox_add(b["pair"], b["px"], "F", b["vx"], b["c60"], b["up"], (["continuation"] if b["n"] > 1 else []) + ["fast_move"], b["n"])
+                ref["id"] = inbox_add(b["pair"], b["px"], "F", b["vx"], b["c60"], b["up"], (["continuation"] if b["n"] > 1 else []) + ["fast_move"], b["n"])
         except Exception as e:
             ST["last_error"] = f"fast lane: {type(e).__name__}: {e}"[:160]
 
@@ -566,11 +624,12 @@ def cycle():
     sent = 0
     for b in sorted(bigs, key=lambda x: -x["vx"]):  # big-move watch: own feed, no daily cap, no 1-coin selection
         BIGST[b["pair"]] = {"n": b["n"], "px": b["px"], "t": time.time()}
-        _tg(big_text(b))
+        sens = (["continuation"] if b["n"] > 1 else []) + (["big_vol_1h", "move_1h"] if b["why"] == "B" else ["big_vol_5m", "move_1h"])
+        ref = {}
+        send_alert(b["pair"], big_text(b), {"trig": b["why"], "n": b["n"], "px": b["px"], "vx": b["vx"], "m1": b["m1"], "up": b["up"], "sensors": sens}, ref)
         ST["recent"].insert(0, {"ts": int(time.time() * 1000), "sym": base(b["pair"]), "score": 0, "price": b["px"], "reasons": {"big_move_watch": f"#{b['n']} vol {b['vx']:.0f}x, 1h {b['m1']:+.0f}%"}})
         ST["big_n"] = ST.get("big_n", 0) + 1
-        inbox_add(b["pair"], b["px"], b["why"], b["vx"], b["m1"], b["up"],
-                  (["continuation"] if b["n"] > 1 else []) + (["big_vol_1h", "move_1h"] if b["why"] == "B" else ["big_vol_5m", "move_1h"]), b["n"], b["t"] + STEP)
+        ref["id"] = inbox_add(b["pair"], b["px"], b["why"], b["vx"], b["m1"], b["up"], sens, b["n"], b["t"] + STEP)
         sent += 1
     fund, byb = {}, {}
     if any(hit for _, _, hit, _ in stage2):
@@ -613,7 +672,9 @@ def cycle():
         if linked:
             text += "\nजुड़े coins (साथ में फायर हुए, ये नहीं चुने): " + ", ".join(linked)
         text += f"\nताकत: {strength}"
-        _tg(text)
+        ref = {}
+        send_alert(pair, text, {"trig": "S", "n": 1, "px": c[-1]["c"], "vx": None, "m1": (c[-1]["c"] / c[-13]["c"] - 1) * 100 if len(c) > 13 else None, "up": None,
+                                "sensors": [k for k, (b, _) in res.items() if b]}, ref)
         reasons = {k: n_ for k, (b, n_) in res.items() if b}
         ST["recent"].insert(0, {"ts": int(time.time() * 1000), "sym": base(pair), "score": round(100 * len(reasons) / max(1, len(res))), "price": c[-1]["c"], "reasons": reasons})
         low = min(x["l"] for x in c[-int(cfg.FILTER["run_candles"]):])
@@ -625,7 +686,7 @@ def cycle():
         try:
             h = HR.get(pair)  # volume multiple / distance from 24h low only if the hourly cache already has this coin
             lo = min(h[2], min(x["l"] for x in c)) if h else None
-            inbox_add(pair, c[-1]["c"], "S", (c[-1]["q"] / h[1]) if h and h[1] > 0 else None, (c[-1]["c"] / c[-13]["c"] - 1) * 100 if len(c) > 13 else None,
+            ref["id"] = inbox_add(pair, c[-1]["c"], "S", (c[-1]["q"] / h[1]) if h and h[1] > 0 else None, (c[-1]["c"] / c[-13]["c"] - 1) * 100 if len(c) > 13 else None,
                       (c[-1]["c"] / lo - 1) * 100 if lo else None, list(reasons), 1, c[-1]["t"] + STEP)
         except Exception as e:
             logging.warning("inbox (sensor alert) failed: %s", e)
