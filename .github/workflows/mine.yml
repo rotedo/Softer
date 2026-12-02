@@ -1,0 +1,26 @@
+name: pattern-mine
+# Mines candle patterns on real pumped coins. Runs when mine.trigger changes. Writes lab_results/pattern_mine.md
+on:
+  push:
+    paths: ["mine.trigger"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  mine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Mine
+        run: python pattern_mine.py
+      - name: Save result
+        run: |
+          git config user.name "pattern-mine"
+          git config user.email "pattern-mine@users.noreply.github.com"
+          git add lab_results
+          git commit -m "pattern mine result" || exit 0
+          for i in 1 2 3; do git pull --rebase origin main && git push origin HEAD:main && break || sleep 5; done
