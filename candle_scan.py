@@ -66,7 +66,8 @@ def fetch_base(pair, m, code, secs):
             t = int(k["time"]); t = t // 1000 if t > 1e11 else t
             c = float(k["close"]); out[t] = [t, float(k["open"]), float(k["high"]), float(k["low"]), c, float(k["volume"]) * c]
         a = b
-    rows = [out[t] for t in sorted(out)][:-1]  # newest candle is still forming
+    now = time.time()
+    rows = [out[t] for t in sorted(out) if t + step <= now]  # only CLOSED candles (a blind [:-1] dropped a closed day when the API had no forming candle)
     with _L:
         _CACHE[key] = (time.time(), rows)
         if len(_CACHE) > 4000:
@@ -159,11 +160,19 @@ def range_scan(rows, days=5, avg_min=30.0, min_hit=None, today_min=10.0, minvol_
             d = fetch_base(pair, 1440, "1D", 400 * 86400)
         except Exception:
             continue
-        d = [x for x in d if x[3] > 0][-days:]
-        if len(d) < days:
+        d = [x for x in d if x[3] > 0]
+        if not d:
+            continue
+        # CALENDAR slots, not list positions: a day without a candle (no trades) stays an empty slot and does NOT pull an older candle forward
+        off = d[-1][0] % 86400
+        s0 = int((time.time() - off) // 86400) * 86400 + off      # start of the day that is still running
+        starts = [s0 - k * 86400 for k in range(days, 0, -1)]      # the last `days` CLOSED days, oldest first
+        if d[0][0] > starts[0]:
             continue  # new coin: not enough history
-        rg = [round((x[2] - x[3]) / x[3] * 100, 1) for x in d]
-        avg, hits = sum(rg) / len(rg), sum(1 for v in rg if v >= avg_min)
+        byt = {x[0]: x for x in d}
+        rg = [round((byt[t][2] - byt[t][3]) / byt[t][3] * 100, 1) if t in byt else None for t in starts]
+        dates = starts
+        avg, hits = sum(v or 0 for v in rg) / len(rg), sum(1 for v in rg if v is not None and v >= avg_min)
         if avg < avg_min or hits < min_hit:
             continue
         cs = M.C[pair][-288:]
@@ -175,7 +184,7 @@ def range_scan(rows, days=5, avg_min=30.0, min_hit=None, today_min=10.0, minvol_
             continue
         r = info[M.base(pair)]
         chg = round((cs[-1][4] - cs[0][1]) / cs[0][1] * 100, 1) if cs[0][1] > 0 else None
-        out.append({"sym": r["sym"], "pair": pair, "px": r["px"], "avg": round(avg, 1), "days": rg, "hits": hits, "today": today,
+        out.append({"sym": r["sym"], "pair": pair, "px": r["px"], "avg": round(avg, 1), "days": rg, "dates": dates, "hits": hits, "today": today,
                     "chg24": chg, "q24": r["q24"], "vx": r.get("vx")})
     out.sort(key=lambda z: -z["avg"])
     return {"mode": "range", "scanned": len(pairs), "total": len(out), "days": days, "avg_min": avg_min, "min_hit": min_hit,

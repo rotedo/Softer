@@ -146,7 +146,7 @@ const MIC='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="c
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const IC={home:'<path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/>',board:'<path d="M5 20V11M12 20V4M19 20v-6"/>',flow:'<path d="M4 7h11l-3-3M20 17H9l3 3"/>',narr:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/>',ai:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 17v4M17 19h4"/>',scripts:'<path d="M8 6l-5 6 5 6M16 6l5 6-5 6"/>',pump:'<path d="M3 12h4l3-7 4 14 3-7h4"/>',inbox:'<path d="M4 13l2-8h12l2 8v6H4zM4 13h5l1 2h4l1-2h5"/>',scan:'<path d="M3 17c3-8 5 2 9-5s5 2 9-6"/>',lab:'<path d="M9 3v6L4 19a1.5 1.5 0 001.3 2h13.4a1.5 1.5 0 001.3-2L15 9V3M8 3h8"/>',settings:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',warn:'<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>'};
 const ico=(n,z)=>'<svg class="ico" width="'+(z||20)+'" height="'+(z||20)+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+IC[n]+'</svg>';
-const NAV=[['home','home','Dashboard'],['board','board','Market board'],['flow','flow','Money flow'],['scan','scan','Pattern screener'],['drange','board','Daily Range'],['narr','narr','Narratives'],['ai','ai','AI'],['scripts','scripts','Scripts'],['pump','pump','Pump system'],['inbox','inbox','Alert Inbox'],['lab','lab','Lab results'],['research','scan','Pump Research'],['explorer','scan','Pump Explorer'],['settings','settings','Settings']];
+const NAV=[['home','home','Dashboard'],['board','board','Market board'],['flow','flow','Money flow'],['scan','scan','Pattern screener'],['drange','board','Daily Range'],['narr','narr','Narratives'],['ai','ai','AI'],['scripts','scripts','Scripts'],['pump','pump','Pump system'],['inbox','inbox','Alert Inbox'],['lab','lab','Lab results'],['research','scan','Pump Research'],['settings','settings','Settings']];
 let TAB='home',HIST=[],TIMER=null,EDIT=null,NSORT='hot';
 async function api(p,o={}){const r=await fetch(p,Object.assign({credentials:'same-origin',headers:{}},o));
   if(r.status===401){login();throw new Error('login required')}
@@ -180,12 +180,13 @@ function drawerPaint(){$('#dm').innerHTML=NAV.map(n=>`<button class="opt ${n[0]=
 function setMain(h){const m=$('#m');m.innerHTML=h;m.classList.remove('enter');void m.offsetWidth;m.classList.add('enter');m.scrollTop=0}
 function show(t){clearInterval(TIMER);busy(0);
  TAB=t;$('#title').textContent=NAV.find(n=>n[0]==t)[2];drawerPaint();
- ({home,board,flow,scan,drange,narr,ai,scripts,pump,inbox,lab,research,explorer,settings})[t]()}
+ ({home,board,flow,scan,drange,narr,ai,scripts,pump,inbox,lab,research,settings})[t]()}
 $('#openMenu').onclick=()=>{drawerPaint();menu(true)};$('#closeMenu').onclick=()=>menu(false);$('#scrim').onclick=()=>menu(false);
 
 
 /* ---------------- Daily Range: coins moving 30%+ (low to high) almost every day ---------------- */
 const money=v=>v>=1e6?(v/1e6).toFixed(1)+'M$':(v/1e3).toFixed(0)+'K$';
+const rgDay=t=>{const d=new Date((t+19800)*1000);return d.getUTCDate()+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getUTCMonth()]};
 const RG={days:5,avg_min:30,min_hit:4,today_min:10,minvol:1,top:10};
 function drange(){
  const f=(k,l,w)=>`<div class="row" style="margin:6px 0"><small class="grow">${l}</small><input data-r="${k}" type="number" inputmode="decimal" value="${RG[k]}" style="width:${w||80}px"></div>`;
@@ -196,7 +197,7 @@ function drange(){
  $('#rgo').onclick=async()=>{$('#rres').innerHTML='<div class="card">'+loadBox('Reading daily candles of every coin (first scan takes longer)')+'</div>';
   try{const r=await post('/api/candles/range',RG);
    $('#rres').innerHTML=`<p class="h">${r.total} coins match (of ${r.scanned} scanned)${r.total>r.rows.length?', showing top '+r.rows.length:''}</p>`+(r.rows.map((x,i)=>`<div class="card"><div class="row"><div class="grow"><b style="font-size:16px">${i+1}. ${esc(x.sym)}/USDT</b><br><small>Avg daily range <b>${x.avg}%</b> \u00b7 ${x.hits}/${r.days} days over ${r.avg_min}% \u00b7 last 24h range ${x.today}%</small></div><div style="text-align:right"><b>${x.px}</b><br><small class="${x.chg24>=0?'up':'dn'}">${pc(x.chg24)} 24h</small></div></div>
-    <div class="row" style="flex-wrap:wrap;gap:6px;margin-top:8px">${x.days.map(v=>`<small style="padding:2px 7px;border-radius:8px;border:1px solid ${v>=r.avg_min?'#0E9F6E':'#8A908D'};color:${v>=r.avg_min?'#0E9F6E':'inherit'}">${v}%</small>`).join('')}</div><small>Days shown oldest to newest \u00b7 volume ${money(x.q24)}</small></div>`).join('')||'<div class="card"><small>No coin matches. Lower the average range, the days that must hit, or the 24h range.</small></div>')
+    <div class="row" style="flex-wrap:wrap;gap:6px;margin-top:8px">${x.days.map((v,j)=>`<small style="padding:2px 7px;border-radius:8px;border:1px solid ${v!=null&&v>=r.avg_min?'#0E9F6E':'#8A908D'};color:${v!=null&&v>=r.avg_min?'#0E9F6E':'inherit'}">${rgDay(x.dates[j])} ${v==null?'no candle':v+'%'}</small>`).join('')}</div><small>Closed days, oldest to newest (date = IST day the candle opened) \u00b7 volume ${money(x.q24)}</small></div>`).join('')||'<div class="card"><small>No coin matches. Lower the average range, the days that must hit, or the 24h range.</small></div>')
   }catch(e){$('#rres').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}}}
 /* ---------------- Dashboard ---------------- */
 function home(){
@@ -270,6 +271,7 @@ function board(){
 /* ---------------- Money flow (types, pump chance) ---------------- */
 let FT='all',FW='f4',FS='in',CAP=null;
 const tier=(r,cap)=>{const k=(r.sym||'').toUpperCase().replace(/^1000000|^1000/,''),c=cap&&cap[k];return{mc:c?c[0]:0,meme:!!(c&&c[1])}};
+const sudden=r=>r.f1>=20000&&r.f24!=null&&(r.f1/Math.max(Math.abs(r.f24)/24,5000))>=3;
 const early=r=>(r.vx||0)>=3&&(r.up_lo||0)<=40&&(r.c60||0)>0&&(r.f1||0)>0;
 function flow(){
  setMain('<div id="fw"><div class="dark">'+loadBox('')+'</div></div>');$('#m .dark .ld').style.filter='invert(1)';
@@ -278,16 +280,16 @@ function flow(){
   const T={all:()=>true,large:r=>r.t.mc>=5e9&&!r.t.meme,mid:r=>r.t.mc>=5e8&&r.t.mc<5e9&&!r.t.meme,small:r=>r.t.mc<5e8&&!r.t.meme,meme:r=>r.t.meme};
   R=R.filter(T[FT]);
   const IN=R.filter(r=>r[FW]>0).reduce((s,r)=>s+r[FW],0),OUT=R.filter(r=>r[FW]<0).reduce((s,r)=>s-r[FW],0);
-  let L=FS=='early'?R.filter(early).sort((a,b)=>(b.vx||0)-(a.vx||0)):FS=='in'?R.filter(r=>r[FW]>0).sort((a,b)=>b[FW]-a[FW]):R.filter(r=>r[FW]<0).sort((a,b)=>a[FW]-b[FW]);
+  let L=FS=='early'?R.filter(early).sort((a,b)=>(b.vx||0)-(a.vx||0)):FS=='sud'?R.filter(sudden).sort((a,b)=>b.f1/Math.max(Math.abs(b.f24)/24,5000)-a.f1/Math.max(Math.abs(a.f24)/24,5000)):FS=='in'?R.filter(r=>r[FW]>0).sort((a,b)=>b[FW]-a[FW]):R.filter(r=>r[FW]<0).sort((a,b)=>a[FW]-b[FW]);
   L=L.slice(0,25);const mx=Math.max(1,...L.map(r=>Math.abs(r[FW])));
   const chip=(id,v,cur,t)=>`<button data-${id}="${v}" class="${cur==v?'on':''}">${t}</button>`;
   $('#fw').innerHTML=`<div class="row" style="margin-bottom:10px"><b class="grow">Money flow</b>${live(d)}</div>
    <div class="seg" style="flex-wrap:wrap">${[['all','All'],['large','Large cap'],['mid','Mid cap'],['small','Small cap'],['meme','Meme']].map(x=>chip('ft',x[0],FT,x[1])).join('')}</div>
    <div class="seg">${[['f1','1h'],['f4','4h'],['f24','24h']].map(x=>chip('fw',x[0],FW,x[1])).join('')}</div>
-   <div class="seg">${[['in','Money in'],['out','Money out'],['early','Pump chance']].map(x=>chip('fs',x[0],FS,x[1])).join('')}</div>
+   <div class="seg">${[['in','Money in'],['out','Money out'],['early','Pump chance'],['sud','Suddenly started']].map(x=>chip('fs',x[0],FS,x[1])).join('')}</div>
    <div class="dark"><div class="tot" style="margin:0 0 12px"><div><small>In</small><strong style="color:var(--ob-up)">$${fmt(IN)}</strong></div><div><small>Out</small><strong style="color:#fff">$${fmt(OUT)}</strong></div><div><small>Net</small><strong style="color:${IN>=OUT?'var(--ob-up)':'#fff'}">${IN>=OUT?'+':'-'}$${fmt(Math.abs(IN-OUT))}</strong></div></div>
    ${L.length?L.map((r,i)=>{const up=r[FW]>=0;return `<div class="fr" style="animation-delay:${i*.03}s"><b>${esc(r.sym)}</b><div class="fb"><i style="width:${Math.abs(r[FW])/mx*100}%;background:${up?'var(--ob-up)':'var(--ob-dn)'};border:1px solid ${up?'#8A908D':'var(--ob-edge)'}"></i></div><span>${up?'+':'-'}$${fmt(Math.abs(r[FW]))}</span><span class="fc">${pc(r[FW=='f1'?'c60':FW=='f4'?'c240':'c1440'])}</span>${early(r)?'<em>early</em>':''}</div>`}).join(''):'<small style="color:var(--ob-muted)">Nothing matches right now.</small>'}
-   <p style="margin:12px 0 0;font-size:11px;color:var(--ob-muted)">Money in/out = volume of green candles minus red candles (a proxy, not exact exchange data). "Early" = volume 3x usual in the last hour, still within 40% of the 24h low, price and flow both rising. Size tiers: Large over $5B, Mid $0.5-5B, Small under $0.5B (CoinGecko market cap).${CAP?'':' Market caps are loading, so all coins show as Small for now.'}</p></div>`;
+   <p style="margin:12px 0 0;font-size:11px;color:var(--ob-muted)">Money in/out = volume of green candles minus red candles (a proxy, not exact exchange data). "Suddenly started" = last 1h inflow is 3x or more of its own 24h hourly average (1h money shown). "Early" = volume 3x usual in the last hour, still within 40% of the 24h low, price and flow both rising. Size tiers: Large over $5B, Mid $0.5-5B, Small under $0.5B (CoinGecko market cap).${CAP?'':' Market caps are loading, so all coins show as Small for now.'}</p></div>`;
   document.querySelectorAll('#fw [data-ft]').forEach(b=>b.onclick=()=>{FT=b.dataset.ft;draw()});
   document.querySelectorAll('#fw [data-fw]').forEach(b=>b.onclick=()=>{FW=b.dataset.fw;draw()});
   document.querySelectorAll('#fw [data-fs]').forEach(b=>b.onclick=()=>{FS=b.dataset.fs;draw()})};
@@ -603,66 +605,6 @@ ${h.collector?`  <div class="card"><h3>Tables (how old is the newest row)</h3><t
   <div class="card"><h3>Data feeds</h3><table><tr><th>feed<th>state<th>age<th>err</tr>${feeds.map(([k,v])=>{const ok=v.age_s!=null&&v.age_s<(v.max_age_s||(v.kind=='rest'?400:30));return `<tr><td>${esc(k)}<td class="${ok?'up':'dn'}">${ok?'OK':'STALE'}<td>${age(v.age_s)}<td class="dim">${v.errors||0}${v.last_err?' '+esc(String(v.last_err).slice(0,40)):''}</tr>`}).join('')}</table></div>`:liveCard(h)}`;
  }catch(e){$('#s-h').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}}
 
-/* ---------------- Pump Explorer (SIMULATED DATA) ---------------- */
-const DEMO=location.protocol==='file:'||/[?&]demo/.test(location.search);
-const PX={rows:[],open:-1,tf:'15m',ai:{}};
-const rng=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
-const avg=a=>a.reduce((x,y)=>x+y,0)/(a.length||1);
-const PXC=['FIGHT','EVAA','BULLA','INIT','ONE','VELVET','HAEDAL','MMT','PORTAL','LISTA','ICNT','LYN','ARIA','CFG','BLUR','BIGTIME','FET','O'];
-const PXTOK=['FIGHT','BULLA','INIT','VELVET','ICNT','ARIA','LISTA','FET','BLUR','BIGTIME'];
-const FEAT=[['v','Volume',1],['n','Trades count',1],['bu','Buyer share',0],['oi','Open interest',1],['fr','Funding',0],['cs','Candle size',1]];
-const TFS={'5m':1,'15m':3,'1h':12,'1d':288};
-function simCoin(sym,seed,days){
- const R=rng(seed),N=()=>{let a=0;for(let i=0;i<6;i++)a+=R();return a/3-1};
- const D=288,pd=1+Math.floor(R()*3),pre=3*D,L=pd*D,gain=40+Math.pow(R(),1.6)*360;
- const ago=(pd+.3)+R()*Math.max(0,days-pd-.3),now=Date.now(),t0=now-ago*864e5-pre*3e5;
- const tot=Math.min(pre+L+D,Math.floor((now-t0)/3e5)),tl=k=>R()<k,h=()=>(2+R()*28)*12;
- const tv=tl(.8)?h():0,to=tl(.6)?h():0,tf=tl(.5),tb=tl(.55)?h():0,tw=tl(.5)?h():0;
- const c=[],t=[],F={v:[],n:[],bu:[],oi:[],fr:[],cs:[]};let w=0,fr=1e-4,pc=1;const v0=2e4*(1+R()*5),o0=1e6*(1+R()*5);
- for(let i=0;i<tot;i++){const k=i-pre,j=-k,pm=k>=0&&k<L,sh=k<0?0:k<L?Math.pow((k+1)/L,2.2):1-.3*Math.min(1,(k-L)/D);
-  w=w*.999+N()*.004;if(tw&&j>0&&j<=tw&&R()<.15)w+=(R()-.3)*.02;
-  const p=(1+w)*(1+gain/100*sh),vm=1+(tv&&j>0&&j<=tv?5*(1-j/tv):0)+(pm?3+8*sh:0),v=v0*vm*Math.exp(N());
-  if(i%96==0)fr=1e-4+(tf&&j>0&&j<=600?-5e-4:0)+(pm?8e-4*sh:0)+N()*2e-5;
-  c.push(p);t.push(t0+i*3e5);F.v.push(v);F.n.push(Math.round(v/50*(.9+R()*.2)));
-  F.bu.push(.5+N()*.05+(tb&&j>0&&j<=tb?.12*(1-j/tb):0)+(pm?.1:0));
-  F.oi.push(o0*(1+(to&&j>0&&j<=to?.3*(1-j/to):0)+(pm?.8*sh:0))*(1+N()*.003));F.fr.push(fr);F.cs.push(Math.abs(p/pc-1)+1e-5);pc=p}
- let pk=0;c.forEach((x,i)=>{if(x>c[pk])pk=i});let s=Math.max(0,pk-864);for(let i=s;i<=pk;i++)if(c[i]<c[s])s=i;
- const cn={sym,c,t,F,s,pk,pump:(c[pk]/c[s]-1)*100,tok:PXTOK.includes(sym),seed};cn.un=unusual(cn);return cn}
-function unusual(cn){const s=cn.s,a=Math.max(0,s-864),bl=Math.floor((s-a)*2/3),out=[];
- for(const[k,lab,lg]of FEAT){const raw=cn.F[k].slice(a,s),x=lg?raw.map(Math.log):raw,b=x.slice(0,bl),m=avg(b),sd=Math.sqrt(avg(b.map(z=>(z-m)**2)))||1e-9;
-  let first=-1,pkz=0;for(let i=bl;i+12<=x.length;i++){const z=(avg(x.slice(i,i+12))-m)/sd;if(Math.abs(z)>=3&&first<0)first=i+11;if(Math.abs(z)>Math.abs(pkz))pkz=z}
-  if(first>=0){const bs=avg(raw.slice(0,bl)),ls=avg(raw.slice(-12));out.push({k,lab,z:pkz,hrs:(x.length-first)*5/60,txt:k=='fr'?(bs*100).toFixed(3)+'% → '+(ls*100).toFixed(3)+'%':k=='bu'?(bs*100).toFixed(0)+'% → '+(ls*100).toFixed(0)+'%':'x'+(ls/bs).toFixed(1)})}}
- return out.sort((p,q)=>Math.abs(q.z)-Math.abs(p.z))}
-function simChain(cn){if(!cn.tok)return null;const R=rng(cn.seed+7),n=1+Math.floor(R()*3);
- return Array.from({length:n},()=>({h:3+R()*50,usd:Math.round(50+R()*900)*1e3,from:'0x'+Math.floor(R()*1e9).toString(16)+'..'+Math.floor(R()*255).toString(16),to:R()<.5?'exchange wallet (labelled)':'unknown wallet',net:['Etherscan','Blockscout','Helius'][Math.floor(R()*3)]})).sort((a,b)=>b.h-a.h)}
-function simNews(cn){const R=rng(cn.seed+11);if(R()<.45)return[];const T=['Listing / roadmap announcement','Partnership post on X','Influencer thread about the coin','Exchange adds futures pair'];
- return Array.from({length:1+Math.floor(R()*2)},()=>({h:2+R()*60,title:T[Math.floor(R()*T.length)],src:['CoinDesk','The Block','X'][Math.floor(R()*3)]})).sort((a,b)=>b.h-a.h)}
-function pxChart(cv,cn,tf){const st=TFS[tf],pts=[];for(let i=st-1;i<cn.c.length;i+=st)pts.push([i,cn.c[i]]);
- const W=cv.clientWidth,H=170,d=devicePixelRatio||1;cv.width=W*d;cv.height=H*d;const g=cv.getContext('2d');g.scale(d,d);
- const mn=Math.min(...pts.map(p=>p[1])),mx=Math.max(...pts.map(p=>p[1])),X=i=>34+(W-40)*i/(cn.c.length-1),Y=v=>H-16-(H-28)*(v-mn)/(mx-mn||1);
- const col=getComputedStyle(document.body).color;g.strokeStyle=col;g.fillStyle='#556572';g.font='10px sans-serif';g.lineWidth=1.6;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(X(p[0]),Y(p[1])):g.moveTo(X(p[0]),Y(p[1])));g.stroke();
- g.fillText('+'+((mx/mn-1)*100).toFixed(0)+'%',2,12);g.fillText('0',2,H-16);g.setLineDash([4,4]);g.strokeStyle='#D64545';g.beginPath();g.moveTo(X(cn.s),4);g.lineTo(X(cn.s),H-14);g.stroke();g.fillStyle='#D64545';g.fillText('start',X(cn.s)+3,12)}
-function pxDetail(i){const cn=PX.rows[i],ch=simChain(cn),nw=simNews(cn),ai=PX.ai[cn.sym];
- return `<div style="margin-top:10px"><div class="row">${Object.keys(TFS).map(k=>`<button class="b ${k==PX.tf?'p':''}" data-tf="${k}">${k}</button>`).join('')}</div>
- <canvas data-pc style="width:100%;height:170px;margin-top:8px"></canvas><small>Start से 3 दिन पहले से pump के अंत तक। लाल लाइन = pump start।</small>
- <h3 style="margin-top:14px">Unusual (start से पहले)</h3>${cn.un.length?`<table><tr><th>चीज़<th>बदलाव<th>कितना पहले<th>z</tr>${cn.un.map(u=>`<tr><td>${u.lab}<td>${u.txt}<td>${u.hrs.toFixed(1)}h<td>${u.z.toFixed(1)}</tr>`).join('')}</table>`:'<small>कुछ unusual नहीं मिला</small>'}
- <h3 style="margin-top:14px">Chain</h3>${ch?ch.map(x=>`<div class="dr"><span>${x.net}: ${x.from} → ${x.to}</span><b>$${fmt(x.usd)} · ${x.h.toFixed(0)}h पहले</b></div>`).join(''):'<small>यह L1 coin है, chain data उपलब्ध नहीं</small>'}
- <h3 style="margin-top:14px">News</h3>${nw.length?nw.map(x=>`<div class="dr"><span>${x.title} (${x.src})</span><b>pump ${x.h.toFixed(0)}h बाद शुरू</b></div>`).join(''):'<small>कोई खबर नहीं मिली</small>'}
- <div style="margin-top:12px"><button class="b p" data-ai="${i}">AI से पूछो</button></div><div id="pai">${ai===1?loadBox('AI सोच रहा है'):ai?`<div class="card" style="margin:10px 0 0"><small>${esc(ai)}</small></div>`:''}</div></div>`}
-function pxCommon(){const rs=PX.rows;return `<div class="card"><h3>सब coins में common (${rs.length} coins)</h3><table><tr><th>चीज़<th>कितनों में<th>median कितना पहले</tr>${FEAT.map(f=>{const x=rs.map(r=>r.un.find(u=>u.k==f[0])).filter(Boolean).map(u=>u.hrs).sort((a,b)=>a-b);
-  return `<tr><td>${f[1]}<td>${x.length}/${rs.length}<td>${x.length?x[Math.floor(x.length/2)].toFixed(1)+'h':'-'}</tr>`}).join('')}</table></div>`}
-function pxPaint(){const rs=PX.rows;$('#pxr').innerHTML=pxCommon()+rs.map((cn,i)=>`<div class="card"><div class="row" data-px="${i}" style="cursor:pointer"><b class="grow">${cn.sym}USDT</b><b class="up">+${cn.pump.toFixed(0)}%</b></div><small>start ${tm(cn.t[cn.s])} · ${((Date.now()-cn.t[cn.s])/864e5).toFixed(1)} दिन पहले</small>${i==PX.open?pxDetail(i):''}</div>`).join('')||'<div class="card"><small>कोई coin नहीं मिला। % कम करो या दिन बढ़ाओ।</small></div>';
- document.querySelectorAll('[data-px]').forEach(e=>e.onclick=()=>{PX.open=PX.open==+e.dataset.px?-1:+e.dataset.px;pxPaint()});
- document.querySelectorAll('[data-tf]').forEach(e=>e.onclick=()=>{PX.tf=e.dataset.tf;pxPaint()});
- document.querySelectorAll('[data-ai]').forEach(e=>e.onclick=()=>{const cn=PX.rows[+e.dataset.ai];PX.ai[cn.sym]=1;pxPaint();setTimeout(()=>{const u=cn.un.slice(0,3).map(x=>x.lab+' ('+x.hrs.toFixed(0)+'h पहले)').join(', ');
-  PX.ai[cn.sym]='[SIMULATED AI] '+cn.sym+' में pump से पहले '+(u||'कुछ खास नहीं')+' दिखा। '+(simChain(cn)?'Chain पर बड़ा transfer भी मिला। ':'')+(simNews(cn).length?'News के बाद pump आया। ':'News नहीं मिली। ')+'असली AI में यही data Gemini को जाएगा।';if(TAB=='explorer')pxPaint()},1200)});
- const cv=document.querySelector('[data-pc]');if(cv)pxChart(cv,rs[PX.open],PX.tf)}
-function explorer(){setMain(`<div class="card wr"><small>SIMULATED DATA: ये नकली data है, असली market नहीं। सिर्फ experience के लिए।</small></div>
- <div class="card"><h3>Pump Explorer</h3><div class="row"><div class="grow"><small>पिछले कितने दिन</small><input id="pxd" type="number" value="7"></div><div class="grow"><small>Minimum pump %</small><input id="pxp" type="number" value="100"></div></div>
- <button class="b p" id="pxg" style="width:100%;margin-top:8px;padding:12px">Find pumped coins</button></div><div id="pxr"></div>`);
- $('#pxg').onclick=()=>{const d=Math.max(1,+$('#pxd').value||7),m=+$('#pxp').value||0;$('#pxr').innerHTML='<div class="card">'+loadBox('coins scan हो रहे हैं')+'</div>';
-  setTimeout(()=>{PX.rows=PXC.map((s,i)=>simCoin(s,i*131+d*7,d)).filter(c=>c.pump>=m).sort((a,b)=>b.pump-a.pump);PX.open=-1;PX.ai={};if(TAB=='explorer')pxPaint()},800)};$('#pxg').click()}
-
 /* ---------------- Research (REAL data, /api/research/*) ---------------- */
 const RS={rows:[],sel:new Set(),rep:{},job:null,args:null};
 const rk=r=>r.pair+'|'+r.low_ts, rt=s=>new Date(s*1000).toLocaleString([], {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
@@ -726,10 +668,12 @@ function research(){const opt=(a,sel)=>a.map(x=>`<option value="${x[0]}" ${x[0]=
  const ex=()=>{$('#rsx').innerHTML=($('#rsd').value=='c'?'<div class="grow"><small>Days</small><input id="rsdc" type="number" value="10"></div>':'')+($('#rsd').value=='d'?'<div class="grow"><small>From</small><input id="rsf" type="date"></div><div class="grow"><small>To</small><input id="rst" type="date"></div>':'')+($('#rsu').value=='c'?'<div class="grow"><small>Hours</small><input id="rsuc" type="number" value="36"></div>':'')};
  $('#rsd').onchange=$('#rsu').onchange=ex;ex();
  $('#rsg').onclick=async()=>{RS.args=rsParams();$('#rsr').innerHTML='<div class="card">'+loadBox('scan शुरू')+'</div>';try{const d=await api(`/api/research/scan?days=${RS.args.days}&dur_h=${RS.args.dur}&pct=${RS.args.pct}`);RS.job=d.id;rsPoll()}catch(e){$('#rsr').innerHTML='<div class="card"><small class="bad">'+esc(e.message||e)+'</small></div>'}};
+ $('#rsr').insertAdjacentHTML('beforebegin','<div class="card"><h3>Wallet flow (AI)</h3><small>कौन सा wallet कहाँ पैसा भेज रहा है। असली Etherscan/DEX rows से, AI सिर्फ पढ़कर बताता है।</small><div class="row" style="margin-top:6px"><input class="grow" id="owc" placeholder="Coin e.g. PEPE"><button class="b p" id="owg">Check</button></div><div id="owr"></div></div>');
+ $('#owg').onclick=async()=>{const c=($('#owc').value||'').trim().toUpperCase();if(!c)return;$('#owr').innerHTML=loadBox('chain data');try{const d=await api('/api/onchain/ai?sym='+encodeURIComponent(c));$('#owr').innerHTML=(d.ai?'<p style="white-space:pre-wrap">'+esc(d.ai)+'</p>':'')+(d.note?'<small class="bad">'+esc(d.note)+'</small>':'')+'<small>'+(d.facts||[]).map(esc).join('<br>')+'<br>'+(d.rows||[]).map(esc).join('<br>')+'</small>'}catch(e){$('#owr').innerHTML='<small class="bad">'+esc(e.message)+'</small>'}};
  if(RS.rows.length)rsPaint()}
 
 
 drawerPaint();
-(async()=>{try{await api('/api/ping');await api('/api/health');show('home')}catch(e){if(DEMO)show('explorer')}})();
+(async()=>{try{await api('/api/ping');await api('/api/health');show('home')}catch(e){}})();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 </script></body></html>

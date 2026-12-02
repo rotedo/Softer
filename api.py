@@ -285,6 +285,16 @@ def handle(method, path, headers, body, client_ip="?"):
         if p == "/api/inbox/tick" and method == "POST":
             import pump_live as PL
             return _r(200, {"ok": PL.inbox_tick(data.get("id", 0), data.get("on", True))})
+        if p == "/api/onchain/ai":  # wallet-to-wallet flow explained by AI (real transfer rows only)
+            import onchain
+            return _r(200, onchain.ai_wallets(sym, agents.keys()))
+        if p.startswith("/api/research/"):  # Pump Research (real CoinDCX candles), pump_research.handle
+            import pump_research
+            try:
+                st, obj = pump_research.handle(p, qs)
+            except (TypeError, ValueError):
+                return _r(400, {"error": "bad parameters"})
+            return _r(st, obj)
         if p == "/api/narratives":
             return _r(200, news.narratives())
         if p == "/api/calendar":

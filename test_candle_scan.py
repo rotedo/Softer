@@ -65,4 +65,19 @@ assert res["rows"][0]["avg"] == 42.0 and res["rows"][0]["hits"] == 5 and len(res
 assert [r["sym"] for r in S2.range_scan(rows2, 5, 30, 4, 0)["rows"]] == ["HOT", "COLD"], "today filter off -> COLD returns, biggest avg first"
 assert [r["sym"] for r in S2.range_scan(rows2, 5, 20, 3, 10)["rows"]] == ["HOT", "MID"]
 assert S2.range_scan(rows2, 5, 30, 4, 10, minvol_m=10)["rows"] == [], "volume filter"
+# gap day (no candle for a day, like a dormant coin): the slot stays empty, older candles are NOT pulled forward
+gap = mk([40, 38, 45, 35, 42, 50])
+del gap[-3]                                   # remove the candle of 2 days ago (index -1 is the forming one)
+S2._CACHE[("B-HOT_USDT", 1440)] = (time.time(), gap[:-1])
+g = S2.range_scan(rows2, 5, 30, 3, 10)["rows"][0]
+assert g["days"][-2] is None and g["days"][-1] == 50 and g["days"][0] == 38, g["days"]   # 5 closed days: [38, 45, None(gap), 42, 50]
+assert g["dates"][-1] - g["dates"][-2] == 86400 and g["dates"][-1] == day0 - 86400
+# fetch_base: newest candle is dropped only when it is really still forming
+import candle_scan as _c
+S2._CACHE.clear()
+_c.GET = lambda url: {"data": [{"time": (day0 - 2 * 86400) * 1000, "open": 1, "high": 2, "low": 1, "close": 2, "volume": 1}, {"time": (day0 - 86400) * 1000, "open": 1, "high": 3, "low": 1, "close": 2, "volume": 1}]}
+assert len(S2.fetch_base("B-X_USDT", 1440, "1D", 5 * 86400)) == 2, "closed days must all be kept"
+S2._CACHE.clear()
+_c.GET = lambda url: {"data": [{"time": (day0 - 86400) * 1000, "open": 1, "high": 3, "low": 1, "close": 2, "volume": 1}, {"time": day0 * 1000, "open": 1, "high": 3, "low": 1, "close": 2, "volume": 1}]}
+assert len(S2.fetch_base("B-X_USDT", 1440, "1D", 5 * 86400)) == 1, "the running day must be dropped"
 print("range_scan OK")

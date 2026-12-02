@@ -176,9 +176,9 @@ def big_transfers(chain, token, price, hours=None):
             "big": [r for r in rows if r["usd"] >= cfg.ONCHAIN["big_usd"]][:5], "capped": len(res) >= 100}
 
 
-def facts(sym):
+def facts(sym, force=False):
     """everything we can learn about this coin on-chain, as data + short notes. None while cfg.ONCHAIN['on'] is False. Never raises."""
-    if not cfg.ONCHAIN.get("on"):
+    if not force and not cfg.ONCHAIN.get("on"):
         return None
     out = {"sym": sym, "spot": None, "trades": None, "transfers": None, "notes": []}
     N = out["notes"]
@@ -223,3 +223,24 @@ def facts(sym):
     except Exception as e:
         N.append("transfers check failed: %s: %s" % (type(e).__name__, str(e)[:100]))
     return out
+
+
+def ai_wallets(sym, keys):
+    """On demand (button in the app): which wallets moved money where for this coin, explained by the AI from REAL transfer data.
+    Works even while cfg.ONCHAIN['on'] is False (that switch is only for the automatic alert step). Never invents wallets: the AI only sees the rows below."""
+    import llm
+    f = facts(sym.upper(), force=True) or {}
+    rows, notes = [], f.get("notes") or []
+    for key in ("transfers", "trades"):
+        d = f.get(key) or {}
+        for r in d.get("big") or []:
+            rows.append((key, r))
+    if not rows:
+        return {"facts": notes, "ai": "", "note": "no big wallet transfers/trades found (EVM chain + Etherscan/Blockscout key needed, or DEX data only)"}
+    lines = [("%s%s: $%s  %s -> %s  %sh ago" % (k, (" " + r["kind"]) if r.get("kind") else "", format(r.get("usd", 0), ","), r.get("from") or r.get("wallet", "?"), r.get("to", "?"), r.get("ago_h", "?"))) for k, r in rows[:15]]
+    sysm = "You read REAL on-chain rows for one crypto coin. Say in 5 short lines: which wallets sent money where (use the shortened addresses given), whether it looks like exchange deposit (sell pressure), exchange withdrawal / accumulation, or one busy wallet. Use ONLY the rows given, never invent addresses or numbers. If data is thin, say so. Reply in simple Hinglish."
+    try:
+        ans = llm.complete(keys, sysm, "Coin %s\n" % sym.upper() + "\n".join(notes[:8]) + "\n" + "\n".join(lines), timeout=45)
+    except Exception as e:
+        return {"facts": notes, "rows": lines, "ai": "", "note": "AI failed: %s" % str(e)[:120]}
+    return {"facts": notes, "rows": lines, "ai": ans if isinstance(ans, str) else str(ans)}
