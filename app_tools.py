@@ -73,7 +73,9 @@ def unusual_page(min_vx=3.0, min_c60=2.0, min_q=100000.0):
         late = (r.get("up_lo") or 0) > 60
         out.append(dict(_slim(r), why=why, tag="LATE (already ran)" if late else "EARLY", score=round(vx + max(c60, 0) * 0.5 + (0 if late else 3), 1)))
     out.sort(key=lambda x: -x["score"])
-    return {"age_s": d.get("age_s"), "warming": d.get("warming"), "rows": out[:40], "total_coins": d.get("coins")}
+    import unusual_time
+    now = unusual_time.stamp(out)  # EARLY coins get first_ts (exact first-caught time)
+    return {"age_s": d.get("age_s"), "now": now, "warming": d.get("warming"), "rows": out[:40], "total_coins": d.get("coins")}
 
 
 def money_flow(g, **k):
