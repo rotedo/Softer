@@ -66,6 +66,11 @@ async def main():
         purge_old_flow(db)  # before the sink opens the file: old data goes, an empty tiny db is recreated
     sink, state = c.Sink(db, whale_usd=float(os.environ.get("WHALE_USD", "50000")), flow_bps=float(os.environ.get("FLOW_BPS", "3"))), {"live": os.environ.get("LIVE", "0") == "1"}
     web.start_server(db, state, port)
+    try:
+        import unusual_log
+        unusual_log.start()  # saves the Unusual coins list every 5 min (switch: kv unusual_log)
+    except Exception as e:
+        print('unusual_log not started:', e)
     https_proxy.autostart()  # free HTTPS link, only if you switched it on in Settings
     try:
         import tg_bot

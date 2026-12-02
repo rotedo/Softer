@@ -547,8 +547,18 @@ function editor(s){
 
 /* ---------------- Settings ---------------- */
 async function settings(){
- setMain('<div id="s-ai">'+skRows(2)+'</div><div id="s-wl"></div><div id="s-https"></div><div id="s-tg"></div><div id="s-oc"></div><div id="s-pw"></div><div id="s-h"></div>');
- aiKeys();wl();hs();tg();oc();pw();health();TIMER=setInterval(health,5000)}
+ setMain('<div id="s-ai">'+skRows(2)+'</div><div id="s-wl"></div><div id="s-https"></div><div id="s-tg"></div><div id="s-oc"></div><div id="s-dl"></div><div id="s-pw"></div><div id="s-h"></div>');
+ aiKeys();wl();hs();tg();oc();dlData();pw();health();TIMER=setInterval(health,5000)}
+async function dlData(){
+ try{const d=await api('/api/export/info');if(!$('#s-dl'))return;const f=t=>t?new Date(t*1000+19800000).toISOString().slice(0,10):'-';
+  $('#s-dl').innerHTML=`<div class="card"><h3>Saved data (download / clear)</h3><small>Server par jo save ho raha hai: narratives history, narrative events, Unusual coins log. Download = CSV file. Clear = server se delete (pehle download kar lo).</small>
+  ${d.tables.map(t=>`<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><div class="grow"><b>${t.name}</b><br><small>${t.rows} rows &middot; ${f(t.from)} &rarr; ${f(t.to)}</small></div><button class="b" data-dl="${t.name}">Download</button> <button class="b" data-cl="${t.name}">Clear</button></div>`).join('')}
+  <div class="row" style="margin-top:8px"><span class="grow"><small>Unusual coins har 5 min save: ${d.logging?'ON':'OFF'}</small></span><button class="b" id="dlsw">${d.logging?'Band karo':'Chalu karo'}</button></div><div id="dlm"></div></div>`;
+  document.querySelectorAll('[data-dl]').forEach(b=>b.onclick=async()=>{try{const x=await api('/api/export?name='+b.dataset.dl);const q=v=>{v=v==null?'':String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+    const csv=[x.cols.join(',')].concat(x.rows.map(r=>r.map(q).join(','))).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=x.name+'_'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();a.remove();$('#dlm').innerHTML='<small class="ok">'+x.rows.length+' rows download hue</small>'}catch(e){$('#dlm').innerHTML='<small class="bad">'+esc(e.message)+'</small>'}});
+  document.querySelectorAll('[data-cl]').forEach(b=>b.onclick=async()=>{if(!confirm(b.dataset.cl+' ka saara data server se delete karun? Pehle download kiya?'))return;try{const r=await api('/api/export/clear',{method:'POST',body:JSON.stringify({name:b.dataset.cl})});$('#dlm').innerHTML='<small class="ok">'+r.deleted+' rows delete</small>';setTimeout(dlData,800)}catch(e){$('#dlm').innerHTML='<small class="bad">'+esc(e.message)+'</small>'}});
+  $('#dlsw').onclick=async()=>{await api('/api/export/logging',{method:'POST',body:JSON.stringify({on:!d.logging})});dlData()}
+ }catch(e){}}
 const note=(id,t,ok)=>{const e=$('#'+id);if(e){e.className=ok?'ok':'bad';e.textContent=t}};
 async function aiKeys(){
  try{const d=await api('/api/keys');

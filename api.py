@@ -301,6 +301,24 @@ def handle(method, path, headers, body, client_ip="?"):
         if p == "/api/narr/coin":
             import narr_track
             return _r(200, narr_track.coin_days(_q(qs, "sym", "")))
+        if p == "/api/export/info":
+            import unusual_log
+            return _r(200, unusual_log.info())
+        if p == "/api/export":
+            import unusual_log
+            try:
+                return _r(200, unusual_log.export(_q(qs, "name", ""), _q(qs, "since", 0, float)))
+            except ValueError as e:
+                return _r(400, {"error": str(e)})
+        if p == "/api/export/clear" and method == "POST":
+            import unusual_log
+            try:
+                return _r(200, {"deleted": unusual_log.clear(str(data.get("name", "")), data.get("before"))})
+            except ValueError as e:
+                return _r(400, {"error": str(e)})
+        if p == "/api/export/logging" and method == "POST":
+            store.kv_set("unusual_log", "1" if data.get("on", True) else "0")
+            return _r(200, {"ok": True})
         if p == "/api/unusual":  # Unusual coins page, live CoinDCX board
             import app_tools
             return _r(200, app_tools.unusual_page(_q(qs, "vx", 3, float), _q(qs, "c60", 2, float), _q(qs, "minq", 100000, float)))

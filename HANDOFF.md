@@ -3,7 +3,7 @@
 ## How to work
 - Owner = Ayush, CoinDCX futures hand-trader, ANDROID ONLY, no terminal, FREE Claude plan (small limit). Reply SHORT Hinglish, tables for numbers, no emoji icons. He asked: DO NOT end with questions in the long-running chats; ask only when truly blocked. Never ask him to paste secrets. Say when something ran on FAKE data only.
 - Goal: catch the START of rare 100-400% one-sided pumps. App only SIGNALS (Telegram), never trades. PWA (app.html) + Python server + Telegram.
-- Rules: chart candles only from CoinDCX; market data (candles, liquidations) NOT stored; narratives history IS stored forever (he allowed, 20 GB); code never sees the future; live scanner OFF by default (kv pump_live); never run on real Telegram without him; never commit app.db. Server pulls GitHub main every ~10 min and restarts. Push clone: /home/claude/softer.
+- Rules: chart candles only from CoinDCX; raw candles / liquidations NOT stored; narratives history + Unusual coins log ARE stored (he allowed, 20 GB; he downloads from Settings > Saved data, then clears there); code never sees the future; live scanner OFF by default (kv pump_live); never run on real Telegram without him; never commit app.db. Server pulls GitHub main every ~10 min and restarts. Push clone: /home/claude/softer.
 - Sandbox has NO internet and no pip: real-network tests only via GitHub Actions (`lab/job.json` -> pump-lab; `chain_scan.trigger`; `mine.trigger`), results in lab_results/*.md and in app > Lab results. Before building: `git pull --rebase origin main` (he also uploads files from other chats).
 - Commit trailers: Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com> + Claude-Session line from the system reminder.
 - Tests (plain python, fake data): test_narr_track, test_narr_hist, test_app_tools, test_ai_wallets, test_candle_scan, test_unlock, test_server, test_market, test_onchain, test_inbox, test_pump, test_ai_gate, test_lab, test_shape, test_big, test_patterns, test_exchanges. test_extras fails (old, unrelated).
@@ -27,6 +27,11 @@ Dashboard, Market board, Money flow (tabs: Money in / out / Pump chance / Sudden
 - Trigger A: green 5m candle, vol >= 8x, 1h move >= 6%. Trigger B: 1h vol >= 6x, 1h >= 3%, price <= 30% above 24h low. Continuation alerts every +10%, max 5/coin. Real 60-day data: no auto-trading edge; ~12 alerts/day, ~10% reach +50%, ~85% hit a 5% SL: use as candidate feed for a human.
 - 24h Alert Inbox (tick keeps only name+time); AI step before alerts (ai_gate.py, alert always sent); on-chain notes in alerts (pump_config ONCHAIN['on'] True = alerts call Etherscan/DEX when an AI key exists; he doesn't need to touch it); FreeLLMAPI preset (needs his own self-hosting).
 - Pattern mining (lab_results/pattern_mine.md): no candlestick pattern has edge; momentum signals (volume spike, 20-candle breakout, RSI>70) appear before big moves 1.5-2.6x more. Chain map in lab_results/chain_map.md.
+
+## Saved data (unusual_log.py, tables in app.db)
+- unusual_log: every 5 min all unusual coins (price, vol x, moves, flow, tag, why); unusual_events: first time a coin turns unusual (none in last 6h), after 24h judged on real 15m candles: max_gain / max_dd. Loop started in main.py, keeps market_live refreshing even if the app is closed; switch kv `unusual_log` ('0' off).
+- Settings > Saved data: per table rows + date range, Download (CSV via /api/export?name=), Clear (POST /api/export/clear), logging on/off. Tables: narr_hist, narr_events, narr_members, unusual_log, unusual_events. Claude cannot reach his EC2, so deleting is done by him with the Clear button.
+- Idea he wants: use unusual_events (and pumped coins) to improve the detectors: what did coins look like before a real move (compare gain>=20% events vs others).
 
 ## Open ideas / known gaps
 1. Gate live alerts by volume spike + 20-candle breakout + RSI>70 and test with lab on 60 days.
