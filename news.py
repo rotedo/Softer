@@ -89,6 +89,11 @@ def narratives():
                 continue
             out.append({"id": x.get("id"), "name": x.get("name"), "chg": round(ch, 2), "mcap": mc, "vol": x.get("volume_24h"), "top": (x.get("top_3_coins_id") or [])[:3]})
         out.sort(key=lambda r: -r["chg"])
+        try:
+            import store
+            store.narr_hist_add(out[:40])
+        except Exception:
+            pass
         return out[:40]
     return _cached("narr", 600, f)
 

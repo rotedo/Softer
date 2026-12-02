@@ -15,7 +15,9 @@ def db():
         for s in ("CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT)",
                   "CREATE TABLE IF NOT EXISTS journal(id INTEGER PRIMARY KEY, ts INTEGER, data TEXT)",
                   "CREATE TABLE IF NOT EXISTS agents(id INTEGER PRIMARY KEY, name TEXT, work TEXT, key TEXT, main INTEGER DEFAULT 0, x REAL DEFAULT 20, y REAL DEFAULT 20)",
-                  "CREATE TABLE IF NOT EXISTS links(a INTEGER, b INTEGER, PRIMARY KEY(a,b))"):
+                  "CREATE TABLE IF NOT EXISTS links(a INTEGER, b INTEGER, PRIMARY KEY(a,b))",
+                  "CREATE TABLE IF NOT EXISTS narr_hist(ts INTEGER, id TEXT, name TEXT, chg REAL, mcap REAL, vol REAL)",
+                  "CREATE INDEX IF NOT EXISTS narr_hist_i ON narr_hist(id, ts)"):
             _C.execute(s)
         _C.commit()
     return _C
@@ -236,3 +238,26 @@ def scripts_get():
 
 def scripts_set(v):
     kv_set("scripts", v)
+
+
+def narr_hist_add(rows, ts=None):
+    """narrative history (tiny: ~40 rows per 10 min, kept forever on purpose - owner has 20 GB). Never raises."""
+    import time as _t
+    ts = int(ts or _t.time())
+    try:
+        db().executemany("INSERT INTO narr_hist VALUES(?,?,?,?,?,?)", [(ts, r.get("id"), r.get("name"), r.get("chg"), r.get("mcap"), r.get("vol")) for r in rows if r.get("id")])
+        db().commit()
+    except Exception:
+        pass
+
+
+def narr_hist(nid, days=30):
+    """[(ts, chg, mcap)] of one narrative, oldest first; thinned to at most ~1 point per hour"""
+    import time as _t
+    q = db().execute("SELECT ts, chg, mcap FROM narr_hist WHERE id=? AND ts>? ORDER BY ts", (nid, int(_t.time()) - int(days * 86400))).fetchall()
+    out, last = [], 0
+    for r in q:
+        if r["ts"] - last >= 3000:
+            out.append({"t": r["ts"], "chg": r["chg"], "mcap": r["mcap"]})
+            last = r["ts"]
+    return out

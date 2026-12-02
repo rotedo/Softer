@@ -295,6 +295,8 @@ def handle(method, path, headers, body, client_ip="?"):
             except (TypeError, ValueError):
                 return _r(400, {"error": "bad parameters"})
             return _r(st, obj)
+        if p == "/api/narr/history":
+            return _r(200, store.narr_hist(_q(qs, "id", ""), _q(qs, "days", 30, float)))
         if p == "/api/narratives":
             return _r(200, news.narratives())
         if p == "/api/calendar":

@@ -14,6 +14,7 @@ Owner rules are in v8 (short Hinglish, tables, 2-4 questions, Android only, no m
 - Wallet flow (AI) card on Pump Research page -> /api/onchain/ai?sym=PEPE -> onchain.ai_wallets: AI reads real Etherscan/DEX rows (who sent to whom). Works even if cfg.ONCHAIN['on'] is False (that switch is for the automatic alert step). EVM chains only; Etherscan free lacks BNB/Base.
 - Narratives 'Coins to watch inside hot narratives' already existed (news.narr_coins, /api/narr/coins): top-6 rising CoinGecko categories -> coins on CoinDCX sorted by volume x, 1h move, flow; 'late' ones last.
 - Unlock Pump/Dump preset script (id 201).
+- Narrative history: every CoinGecko narratives fetch (10 min) is saved forever in app.db table narr_hist (owner allowed; ~40 rows/10 min). /api/narr/history?id=&days=; tap a narrative card = daily % list. Starts from first run (no past backfill).
 ## Still open
 1. Pump Research backend still has no 'unusual coins now' list (Explorer idea). snapshot_loop (order-book averages) is NOT started anywhere - good, nothing stored.
 2. ONCHAIN.on default True in pump_config (he wants OFF until FreeLLMAPI works).
