@@ -137,3 +137,46 @@ def scan_patterns(rows, tfs, pats, minvol_m=0.0):
                 out.append({"sym": r["sym"], "pair": pair, "tf": t, "pats": got, "px": r["px"], "c60": r.get("c60"), "q24": r["q24"], "vx": r.get("vx"), "mini": mini(ag)})
     out.sort(key=lambda z: (-len(z["pats"]), -z["q24"]))
     return {"mode": "candles", "tfs": tfs, "scanned": len(pairs), "rows": out[:60], "total": len(out)}
+
+
+def range_scan(rows, days=5, avg_min=30.0, min_hit=None, today_min=10.0, minvol_m=1.0, top=10):
+    """Daily Range scanner: coins whose daily candles (low -> high) moved a lot on most of the last `days` CLOSED days.
+    day range % = (high - low) / low * 100.   A day "hits" when its range >= avg_min.
+    Keeps a coin when avg range >= avg_min AND hits >= min_hit AND the last-24h range (5m memory) >= today_min (drops coins that went quiet).
+    Ranked by average range, biggest first. Nothing is stored."""
+    import market_live as M
+    days = max(1, min(int(days), 30))
+    avg_min = max(0.0, float(avg_min))
+    min_hit = max(1, min(int(min_hit if min_hit is not None else max(1, round(days * 0.8))), days))
+    today_min = max(0.0, float(today_min))
+    info = {r["sym"]: r for r in rows}
+    floor = max(100_000, float(minvol_m) * 1e6)
+    pairs = [p for p in list(M.C) if info.get(M.base(p)) and info[M.base(p)]["q24"] >= floor]
+    prefetch(pairs, 1440)
+    out = []
+    for pair in pairs:
+        try:
+            d = fetch_base(pair, 1440, "1D", 400 * 86400)
+        except Exception:
+            continue
+        d = [x for x in d if x[3] > 0][-days:]
+        if len(d) < days:
+            continue  # new coin: not enough history
+        rg = [round((x[2] - x[3]) / x[3] * 100, 1) for x in d]
+        avg, hits = sum(rg) / len(rg), sum(1 for v in rg if v >= avg_min)
+        if avg < avg_min or hits < min_hit:
+            continue
+        cs = M.C[pair][-288:]
+        if not cs:
+            continue
+        lo, hi = min(x[3] for x in cs), max(x[2] for x in cs)
+        today = round((hi - lo) / lo * 100, 1) if lo > 0 else 0.0
+        if today < today_min:
+            continue
+        r = info[M.base(pair)]
+        chg = round((cs[-1][4] - cs[0][1]) / cs[0][1] * 100, 1) if cs[0][1] > 0 else None
+        out.append({"sym": r["sym"], "pair": pair, "px": r["px"], "avg": round(avg, 1), "days": rg, "hits": hits, "today": today,
+                    "chg24": chg, "q24": r["q24"], "vx": r.get("vx")})
+    out.sort(key=lambda z: -z["avg"])
+    return {"mode": "range", "scanned": len(pairs), "total": len(out), "days": days, "avg_min": avg_min, "min_hit": min_hit,
+            "today_min": today_min, "rows": out[:max(1, min(int(top), 50))]}
