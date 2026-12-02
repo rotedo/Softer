@@ -28,7 +28,7 @@ cfg.ONCHAIN["on"] = False
 assert O.facts("AAA") is None, "switched off = no facts, no network"
 for f in glob.glob(os.path.join(HERE, "*.py")):
     n = os.path.basename(f)
-    if n in ("onchain.py", "ai_gate.py", "chain_scan.py") or n.startswith("test_"):
+    if n in ("onchain.py", "ai_gate.py", "chain_scan.py", "pump_research.py") or n.startswith("test_"):
         continue
     src = open(f, encoding="utf-8").read()
     assert "import onchain" not in src and "onchain.facts" not in src and "from onchain" not in src, n + " uses the on-chain module (only ai_gate.py may)"

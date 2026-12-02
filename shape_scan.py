@@ -322,18 +322,24 @@ def scan_lab(rows, query, tf):
         vals = query.get("%s%d" % (t, p))
         if t in ("EMA", "SMA") and 2 <= p <= 200 and isinstance(vals, list) and len(vals) >= 8:
             inds.append((t, p, vals))
-    tfs = [t for t in (tf if isinstance(tf, list) else [tf]) if int(t) in TFS] or [15]
+    import candle_scan
+    tfs = [int(t) for t in (tf if isinstance(tf, list) else [tf]) if candle_scan.ok_tf(t)][:4] or [15]
     minvol = float(o.get("minvol", 0)) * 1e6
     minscore = float(o.get("minscore", 0))
     info = {r["sym"]: r for r in rows}
     out = []
+    for t in tfs:  # intervals above 2h come from CoinDCX 1h/4h/1D candles: load them for all candidate coins at once
+        candle_scan.prefetch([p for p in M.C if info.get(M.base(p)) and info[M.base(p)]["q24"] >= max(100_000, minvol)], t)
     for pair, cs in list(M.C.items()):
         r = info.get(M.base(pair))
         if not r or r["q24"] < max(100_000, minvol):
             continue
         best = None
         for t in tfs:
-            ag = agg(cs, TFS[int(t)])
+            try:
+                ag = candle_scan.series(pair, cs, t)
+            except Exception:
+                continue
             if len(ag) < 30:
                 continue
             ser = transform(ag, typ, o)

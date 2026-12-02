@@ -251,6 +251,15 @@ def handle(method, path, headers, body, client_ip="?"):
                 return _r(200, shape_scan.scan(rows, data.get("layers") or {}, data.get("tf", 15), data.get("n", 24), data.get("mode", "live")))
             except ValueError as e:
                 return _r(400, {"error": str(e)})
+        if p == "/api/candles/patterns":
+            import candle_scan
+            return _r(200, {"patterns": candle_scan.meta()})
+        if p == "/api/candles/scan" and method == "POST":
+            import market_live, candle_scan
+            rows = market_live.view()["rows"]
+            if not rows:
+                return _r(400, {"error": "market data is still loading, try again in a minute"})
+            return _r(200, candle_scan.scan_patterns(rows, data.get("tfs") or [15], data.get("pats") or [], data.get("minvol", 0)))
         if p == "/api/lab":
             import os, re
             d = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lab_results")
