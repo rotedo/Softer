@@ -58,7 +58,9 @@ def signals(c, f):
     return out
 '''},
 ]
-SENT = {}  # (script id, sym, candle t) -> True   (no repeat alerts)
+SENT = {}
+# (script id, sym, tf, candle t) -> True   (no repeat alerts)
+MISS = set()  # favourite coins that returned no CoinDCX candles (reported once)
 LAST = {"run": None, "checked": 0, "error": ""}
 
 
@@ -102,6 +104,34 @@ def signals(c, f):
             out[bricks[k][1]] = 1
     return out
 '''
+UNLOCK_CODE = '''# Token-unlock watch: PUMP or DUMP inside 2 five-minute candles (10 minutes). Run it on the 5m timeframe.
+# LONG alert = pump (up PUMP_PCT % or more), SHORT alert = dump (down DUMP_PCT % or more). Change the two numbers below if you want.
+PUMP_PCT = 5.0
+DUMP_PCT = 10.0
+
+
+def move(c, i):
+    o = c[i - 1]["o"]
+    if o <= 0:
+        return 0
+    hi = max(c[i - 1]["c"], c[i]["c"])
+    lo = min(c[i - 1]["c"], c[i]["c"])
+    if (hi / o - 1) * 100 >= PUMP_PCT:
+        return 1
+    if (lo / o - 1) * 100 <= -DUMP_PCT:
+        return -1
+    return 0
+
+
+def signals(c, f):
+    out = [0] * len(c)
+    for i in range(2, len(c)):
+        m = move(c, i)
+        if m != 0 and move(c, i - 1) != m:  # one alert per move, not again on the next candle
+            out[i] = m
+    return out
+'''
+UNLOCK = [{"id": 201, "name": "Unlock Pump/Dump 10min (LONG=pump)", "tf": "5m", "on": True, "uni": "", "coins": ["STABLEUSDT", "PIEVERSEUSDT", "PUMPUSDT", "CROUSDT", "ZROUSDT"], "code": UNLOCK_CODE}]
 PRESETS = [{"id": 101 + i, "name": f"Renko 9 EMA ({tf})", "tf": tf, "on": True, "uni": "tier2", "code": RENKO_CODE}
            for i, tf in enumerate(["5m", "15m", "1H", "4H", "1D"])]
 
@@ -115,6 +145,10 @@ def scripts():
         s = list(s) + [p for p in PRESETS if not any(x["id"] == p["id"] for x in s)]
         store.scripts_set(s)
         store.kv_set("presets_renko_v1", True)
+    if not store.kv_get("presets_unlock_v1"):  # token-unlock watchlist script, added once; delete it in the Scripts tab if you do not want it
+        s = list(s) + [p for p in UNLOCK if not any(x["id"] == p["id"] for x in s)]
+        store.scripts_set(s)
+        store.kv_set("presets_unlock_v1", True)
     return s
 
 
@@ -175,10 +209,26 @@ def delete_script(i):
     store.scripts_set([x for x in scripts() if x["id"] != int(i)])
 
 
+def _tfs(v):
+    """'5m, 15m 1H' -> ['5m', '15m', '1H'] (valid timeframes only, no duplicates, at most 6). One script can watch several timeframes."""
+    import re
+    out = []
+    for x in re.split(r"[\s,;]+", str(v or "")):
+        try:
+            a.tf_minutes(x)
+        except ValueError:
+            continue
+        if x and x not in out:
+            out.append(x)
+    return out[:6]
+
+
 def test_script(code, sym="BTCUSDT", tf="15m", n=200):
+    sym = (sym or "").upper().strip() or "BTCUSDT"
+    tf = (_tfs(tf) or ["15m"])[0]
     b = a.bundle(sym, tf, n)["candles"]
     if len(b) < 30:
-        raise ValueError("not enough candles collected yet for " + sym)
+        raise ValueError("not enough CoinDCX candles for %s (is the coin listed on CoinDCX futures?)" % sym)
     sig = bt.run_code(code, b, bt.features(b))
     hits = [{"t": b[i]["t"], "side": "long" if s > 0 else "short", "price": b[i]["c"]} for i, s in enumerate(sig) if s]
     return {"sym": sym, "candles": len(b), "signals": len(hits), "last": hits[-5:]}
@@ -226,30 +276,34 @@ def run_once():
             mine = t2
         elif sc.get("uni") == "all":
             mine = [t["sym"] for t in a.tiers()]
-        for sym in mine:
-            try:
-                cs = a.bundle(sym, sc["tf"], 120)["candles"]
-                if len(cs) < 40:
-                    continue
-                checked += 1
-                sig = bt.run_code(sc["code"], cs, bt.features(cs))
-                k = len(cs) - 2  # last closed candle
-                if k < 0 or not sig[k]:
-                    continue
-                key = (sc["id"], sym, cs[k]["t"])
-                if key in SENT:
-                    continue
-                SENT[key] = True
-                al = {"ts": int(time.time() * 1000), "script": sc["name"], "sym": sym, "tf": sc["tf"], "side": "long" if sig[k] > 0 else "short", "price": cs[k]["c"]}
-                msg = f"{'🟢' if sig[k] > 0 else '🔴'} {sym} {al['side'].upper()} | {sc['name']} | {sc['tf']} | price {al['price']}"
-                if cfg().get("ai"):
-                    note = _ai_note(al)
-                    msg += ("\n" + note) if note else ""
-                al["sent"] = archive.tg_message(msg)["ok"]
-                _push(al)
-                out.append(al)
-            except Exception as e:
-                LAST["error"] = f"{sc['name']} {sym}: {type(e).__name__}: {e}"[:160]
+        for tf in _tfs(sc["tf"]) or ["15m"]:
+            for sym in mine:
+                try:
+                    cs = a.bundle(sym, tf, 120)["candles"]
+                    if len(cs) < 40:
+                        if sc.get("coins") and sym not in MISS:
+                            MISS.add(sym)
+                            LAST["error"] = ("%s: no CoinDCX candles for %s (not listed on CoinDCX futures?)" % (sc["name"], sym))[:160]
+                        continue
+                    checked += 1
+                    sig = bt.run_code(sc["code"], cs, bt.features(cs))
+                    k = len(cs) - 2  # last closed candle
+                    if k < 0 or not sig[k]:
+                        continue
+                    key = (sc["id"], sym, tf, cs[k]["t"])
+                    if key in SENT:
+                        continue
+                    SENT[key] = True
+                    al = {"ts": int(time.time() * 1000), "script": sc["name"], "sym": sym, "tf": tf, "side": "long" if sig[k] > 0 else "short", "price": cs[k]["c"]}
+                    msg = f"{'🟢' if sig[k] > 0 else '🔴'} {sym} {al['side'].upper()} | {sc['name']} | {tf} | price {al['price']}"
+                    if cfg().get("ai"):
+                        note = _ai_note(al)
+                        msg += ("\n" + note) if note else ""
+                    al["sent"] = archive.tg_message(msg)["ok"]
+                    _push(al)
+                    out.append(al)
+                except Exception as e:
+                    LAST["error"] = f"{sc['name']} {sym}: {type(e).__name__}: {e}"[:160]
     if len(SENT) > 5000:
         SENT.clear()
     LAST["checked"] = checked
@@ -357,4 +411,5 @@ async def _scripts_loop():
             await asyncio.get_running_loop().run_in_executor(None, run_once)
         except Exception:
             logging.exception("screener pass failed")
-        await asyncio.sleep(max(1, float(cfg().get("every_min", 5))) * 60)
+        step = max(1, float(cfg().get("every_min", 5))) * 60
+        await asyncio.sleep(step - time.time() % step + 12)  # wake 12 s after every candle boundary: the newest candle has just closed

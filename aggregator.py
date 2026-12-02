@@ -228,26 +228,58 @@ def attach_book(cs, sym, tf, con=None):
 
 
 _RC = {}
-BN_INTERVAL = {1: "1m", 3: "3m", 5: "5m", 15: "15m", 30: "30m", 60: "1h", 120: "2h", 240: "4h", 360: "6h", 480: "8h", 720: "12h", 1440: "1d"}
+DCX_PUB = "https://public.coindcx.com"
+DCX_CODE = {1: "1", 5: "5", 15: "15", 30: "30", 60: "60", 240: "240", 1440: "1D"}  # CoinDCX resolution codes (5, 60, 240, 1D verified on real data)
+
+
+def _dcx_rows(base, code, step_s, n):
+    """CoinDCX futures candles of one coin, oldest first (the still-forming candle is the last one). Raises on network / format errors."""
+    t1 = int(time.time())
+    req = urllib.request.Request(f"{DCX_PUB}/market_data/candlesticks?pair=B-{base}_USDT&from={t1 - (n + 3) * step_s}&to={t1}&resolution={code}&pcode=f", headers={"User-Agent": "Mozilla/5.0 pump-system"})
+    d = json.load(urllib.request.urlopen(req, timeout=10))
+    out = []
+    for k in d["data"] if isinstance(d, dict) else d:
+        t = int(k["time"])
+        out.append({"t": t * 1000 if t < 1e11 else t, "o": float(k["open"]), "h": float(k["high"]), "l": float(k["low"]), "c": float(k["close"]), "v": float(k["volume"])})
+    out.sort(key=lambda r: r["t"])
+    return out
+
+
+def _agg(rows, ms):
+    out, cur = [], None
+    for r in rows:
+        b = r["t"] // ms * ms
+        if cur is None or cur["t"] != b:
+            cur = dict(r, t=b)
+            out.append(cur)
+        else:
+            cur["h"], cur["l"], cur["c"], cur["v"] = max(cur["h"], r["h"]), min(cur["l"], r["l"]), r["c"], cur["v"] + r["v"]
+    return out
 
 
 def rest_candles(sym, tf, n):
-    """Candles for a coin we do NOT store (no order flow): Binance futures REST, cached 15 s. [] if unsupported / unreachable."""
-    iv = BN_INTERVAL.get(tf_minutes(tf))
-    if not iv or not re.fullmatch(r"[A-Z0-9]{2,24}", sym or ""):
+    """Candles for a coin we do NOT store (no order flow). Source: CoinDCX futures public candles ONLY (chart candles never come from another exchange),
+    cached 15 s. Timeframes CoinDCX does not offer are built from its 5m candles. [] if the coin is not on CoinDCX futures / unreachable."""
+    m = tf_minutes(tf)
+    if not re.fullmatch(r"[A-Z0-9]{2,24}", sym or ""):
         return []
-    key = (sym, iv)
+    base = sym[:-4] if sym.endswith("USDT") and len(sym) > 4 else sym
+    key = (base, m)
     hit = _RC.get(key)
     if hit and time.time() - hit[0] < 15:
         return hit[1][-n:]
     try:
-        req = urllib.request.Request(f"https://fapi.binance.com/fapi/v1/klines?symbol={sym}&interval={iv}&limit={min(max(n, 50), 1000)}", headers={"User-Agent": "orderflow-terminal/1.0"})
-        rows = json.load(urllib.request.urlopen(req, timeout=8))
+        rows = []
+        if m in DCX_CODE:
+            rows = _dcx_rows(base, DCX_CODE[m], m * 60, min(max(n, 50), 500))
+        if not rows and m % 5 == 0:
+            k = m // 5
+            rows = _agg(_dcx_rows(base, "5", 300, min(max(n, 50) * k, 720)), m * 60000)
     except Exception:
         return []
-    cs = [{"t": int(r[0]), "o": float(r[1]), "h": float(r[2]), "l": float(r[3]), "c": float(r[4]), "v": float(r[5]), "lv": [], "delta": None, "cvd": None,
-           "bp": None, "fv": 0.0, "im": 0, "sw": 0, "mn": 0, "wh": 0, "bd": None, "ad": None} for r in rows]
-    _RC[key] = (time.time(), cs)
+    cs = [dict(r, lv=[], delta=None, cvd=None, bp=None, fv=0.0, im=0, sw=0, mn=0, wh=0, bd=None, ad=None) for r in rows]
+    if cs:
+        _RC[key] = (time.time(), cs)
     return cs[-n:]
 
 
@@ -260,7 +292,7 @@ def bundle(sym, tf="15m", n=200, venue=None, flow_venue=None, bps=3):
         if not cs:  # not collected: show plain candles from the exchange (no footprint / pies / marks)
             rc = rest_candles(sym, tf, n)
             if rc:
-                return {"sym": sym, "tf": tf, "venue": "binance", "approx": False, "live": True, "step": nice_step(rc[-1]["c"], bps), "candles": rc}
+                return {"sym": sym, "tf": tf, "venue": "coindcx", "approx": False, "live": True, "step": nice_step(rc[-1]["c"], bps), "candles": rc}
         step = attach_flow(cs, sym, tf, flow_venue, bps, con)
         attach_events(cs, sym, tf, con)
         attach_book(cs, sym, tf, con)

@@ -29,3 +29,8 @@
 3. Combined "Top candidates" list (narrative heat + early trigger + acceleration). Logo/icons in pwa.py.
 4. User must create: AI keys (Groq/OpenRouter/Cerebras etc., 3-4 are enough), Etherscan key (done by him), optional Blockscout key. Claude cannot create accounts or log in with his email (free plan has no browser/computer control; never share email passwords).
 5. Old lab results were deleted (still in git history); only early5m, big5m, chain_map, pattern_mine remain.
+
+## 2 Dec 2026 (later): scripts screener
+- aggregator.rest_candles now uses CoinDCX candles ONLY (Binance REST removed): chart, AI chat tools, backtest, scripts all use CoinDCX. Open: pump_download/pump_lab (research, Binance), OI/funding/24h-volume still from Binance/Bybit, screener spike detector still reads the Binance ticker (watch list empty while COLLECT=0).
+- Scripts: TF box accepts several ("5m, 15m, 1H"); screener loop wakes 12 s after each 5m boundary; Test coin box empty (uses first favourite coin).
+- New preset script id 201 "Unlock Pump/Dump 10min" (5m, coins STABLE PIEVERSE PUMP CRO ZRO, pump >= 5% / dump >= 10% inside 2 candles; kv presets_unlock_v1). CRO is probably not on CoinDCX futures (not in chain_map). Test: test_unlock.py.
