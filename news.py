@@ -98,7 +98,7 @@ def narratives():
     return _cached("narr", 600, f)
 
 
-def narr_coins(rows, top_n=6, per=6):
+def narr_coins(rows, top_n=10, per=6):
     """Top narratives -> coins listed on CoinDCX (rows = market_live rows) that look early: volume rising, not yet far above the 24h low.
     Information only: a narrative being hot does not make a coin pump."""
     def f():

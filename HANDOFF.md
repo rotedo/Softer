@@ -1,0 +1,36 @@
+# HANDOFF (2 Dec 2026, single file - replaces v6..v10). Repo rotedo/Softer (main). Read ONLY this in a new chat.
+
+## How to work
+- Owner = Ayush, CoinDCX futures hand-trader, ANDROID ONLY, no terminal, FREE Claude plan (small limit). Reply SHORT Hinglish, tables for numbers, no emoji icons. He asked: DO NOT end with questions in the long-running chats; ask only when truly blocked. Never ask him to paste secrets. Say when something ran on FAKE data only.
+- Goal: catch the START of rare 100-400% one-sided pumps. App only SIGNALS (Telegram), never trades. PWA (app.html) + Python server + Telegram.
+- Rules: chart candles only from CoinDCX; market data (candles, liquidations) NOT stored; narratives history IS stored forever (he allowed, 20 GB); code never sees the future; live scanner OFF by default (kv pump_live); never run on real Telegram without him; never commit app.db. Server pulls GitHub main every ~10 min and restarts. Push clone: /home/claude/softer.
+- Sandbox has NO internet and no pip: real-network tests only via GitHub Actions (`lab/job.json` -> pump-lab; `chain_scan.trigger`; `mine.trigger`), results in lab_results/*.md and in app > Lab results. Before building: `git pull --rebase origin main` (he also uploads files from other chats).
+- Commit trailers: Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com> + Claude-Session line from the system reminder.
+- Tests (plain python, fake data): test_narr_track, test_narr_hist, test_app_tools, test_ai_wallets, test_candle_scan, test_unlock, test_server, test_market, test_onchain, test_inbox, test_pump, test_ai_gate, test_lab, test_shape, test_big, test_patterns, test_exchanges. test_extras fails (old, unrelated).
+
+## Pages (app.html NAV)
+Dashboard, Market board, Money flow (tabs: Money in / out / Pump chance / Suddenly started), Pattern screener (+30 candle patterns), Daily Range, Narratives, Unusual coins (NEW, live CoinDCX board, /api/unusual), AI chat, Scripts, Pump system, Alert Inbox, Lab results, Pump Research (+ Wallet flow AI card), Settings.
+
+## Done and what was wrong before (all fake-data tested only)
+| Item | Before | Now |
+|---|---|---|
+| Pump Explorer | simulated random coins | deleted; Pump Research (real CoinDCX candles) wired at /api/research/* (route was missing) |
+| Candles for chart/AI/backtest/scripts | Binance fallback | CoinDCX only |
+| Daily Range | positional slicing, 2-day shift (AKE) | calendar slots, only forming candle dropped, dates on chips, 'no candle' for gaps. NOT verified on live AKE |
+| Scripts | one timeframe | up to 6 TFs per script; Unlock Pump/Dump preset id 201 |
+| Narratives | only 24h snapshot | history saved each 10 min (store.narr_hist, tap card); top-10 hot narratives -> CoinDCX member coins (news.narr_coins) |
+| Narrative truth | none | narr_track.py: event when narrative enters hot top-10 (none in last 24h); members + prices saved; judged after 24h / final after 3d on real 15m candles: pre_move, gain_after, lead_h (+ early, - late). Classes early_win, late_win (pre>=5% but gain>=win still WIN), ran_before, no_pump. Pie + win rate on Narratives page; win line default 20%, buttons 20/30/40/50% re-judge from stored per-coin gains. /api/narr/winrate?win=, /api/narr/coin?sym= (days coin was in hot narrative) |
+| AI chat | RSI + levels + pump tools | app_tools.py: board, coin, unusual, money_flow, narr_*, range_scan, candle_scan, research_pumps/report, scripts_list, script_test, inbox, lab_list/read, wallet_flow + run_backtest, save_script (saved OFF; he turns ON). market_assistant.LEVELS regex routes these to the tool loop |
+| On-chain AI | none | onchain.ai_wallets: AI reads real Etherscan/DEX rows (EVM only; Etherscan free lacks BNB/Base); works even if cfg.ONCHAIN.on False |
+
+## Live pump detectors (pump_live.py, pump_config.py BIG) - unchanged
+- Trigger A: green 5m candle, vol >= 8x, 1h move >= 6%. Trigger B: 1h vol >= 6x, 1h >= 3%, price <= 30% above 24h low. Continuation alerts every +10%, max 5/coin. Real 60-day data: no auto-trading edge; ~12 alerts/day, ~10% reach +50%, ~85% hit a 5% SL: use as candidate feed for a human.
+- 24h Alert Inbox (tick keeps only name+time); AI step before alerts (ai_gate.py, alert always sent); on-chain notes in alerts (pump_config ONCHAIN['on'] True = alerts call Etherscan/DEX when an AI key exists; he doesn't need to touch it); FreeLLMAPI preset (needs his own self-hosting).
+- Pattern mining (lab_results/pattern_mine.md): no candlestick pattern has edge; momentum signals (volume spike, 20-candle breakout, RSI>70) appear before big moves 1.5-2.6x more. Chain map in lab_results/chain_map.md.
+
+## Open ideas / known gaps
+1. Gate live alerts by volume spike + 20-candle breakout + RSI>70 and test with lab on 60 days.
+2. Narrative history has no backfill: pie is empty until events are 24h old.
+3. OI/liquidity filters silently off if Binance blocked; news.context ignores its query; pump_download/pump_lab still Binance; TON/Helius keys unused; Etherscan transfers capped at 100.
+4. research_pumps chat tool waits up to 90 s; chat loop max 5 tool steps.
+5. Needs from him: AI keys (3-4), optional Blockscout key. Claude cannot create accounts.

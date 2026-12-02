@@ -297,10 +297,13 @@ def handle(method, path, headers, body, client_ip="?"):
             return _r(st, obj)
         if p == "/api/narr/winrate":
             import narr_track
-            return _r(200, narr_track.winrate(_q(qs, "days", 90, float)))
+            return _r(200, narr_track.winrate(_q(qs, "days", 90, float), True, _q(qs, "win", 20, float)))
         if p == "/api/narr/coin":
             import narr_track
             return _r(200, narr_track.coin_days(_q(qs, "sym", "")))
+        if p == "/api/unusual":  # Unusual coins page, live CoinDCX board
+            import app_tools
+            return _r(200, app_tools.unusual_page(_q(qs, "vx", 3, float), _q(qs, "c60", 2, float), _q(qs, "minq", 100000, float)))
         if p == "/api/narr/history":
             return _r(200, store.narr_hist(_q(qs, "id", ""), _q(qs, "days", 30, float)))
         if p == "/api/narratives":

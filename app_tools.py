@@ -52,6 +52,30 @@ def unusual(g, **k):
     return [_slim(r) for r in rs[:min(int(k.get("n", 15)), 30)]]
 
 
+def unusual_page(min_vx=3.0, min_c60=2.0, min_q=100000.0):
+    """live CoinDCX board -> unusual coins with a plain reason + early/late tag (no stored data)"""
+    import market_live
+    d = market_live.view()
+    out = []
+    for r in d["rows"]:
+        if (r.get("q24") or 0) < min_q:
+            continue
+        vx, c60, c5 = r.get("vx") or 0, r.get("c60") or 0, r.get("c5") or 0
+        why = []
+        if vx >= min_vx:
+            why.append("volume %.1fx usual" % vx)
+        if c60 >= min_c60:
+            why.append("1h %+.1f%%" % c60)
+        if (r.get("f1") or 0) >= 20000 and r.get("f24") is not None and r["f1"] / max(abs(r["f24"]) / 24, 5000) >= 3:
+            why.append("money in suddenly started")
+        if len(why) < 2 and not (vx >= min_vx * 2 and c60 > 0):
+            continue
+        late = (r.get("up_lo") or 0) > 60
+        out.append(dict(_slim(r), why=why, tag="LATE (already ran)" if late else "EARLY", score=round(vx + max(c60, 0) * 0.5 + (0 if late else 3), 1)))
+    out.sort(key=lambda x: -x["score"])
+    return {"age_s": d.get("age_s"), "warming": d.get("warming"), "rows": out[:40], "total_coins": d.get("coins")}
+
+
 def money_flow(g, **k):
     w = k.get("window", "f1")
     w = w if w in ("f1", "f4", "f24") else "f1"

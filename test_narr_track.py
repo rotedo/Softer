@@ -25,4 +25,7 @@ assert N.classify({"gain_after": 250, "pre_move": 8}) == "late_win"
 assert N.classify({"gain_after": 3, "pre_move": 40}) == "ran_before"
 assert N.classify({"gain_after": 3, "pre_move": 1}) == "no_pump"
 assert N.coin_days("AAA", 10**5)[0]["narrative"] == "ai"
+r40 = N.winrate(days=10**5, start=False, win=200)  # AAA gained ~150% -> fails a 200% line
+assert r40["counts"]["early_win"] == 0 and r40["win_rate"] == 0.0 and r40["win_line"] == 200, r40
+assert N.winrate(days=10**5, start=False, win=40)["events"][0]["n_movers"] == 2
 print("NARR TRACK OK")

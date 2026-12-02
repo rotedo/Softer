@@ -86,7 +86,8 @@ def evaluate(ev, now=None, fetch=None):
     if not js:
         return {"cls": "no_data", "n": 0}
     best = max(js, key=lambda j: j["gain_after"])
-    return {"cls": classify(best), "best": best, "n": len(js), "movers": sorted([j["sym"] for j in js if j["gain_after"] >= WIN])[:8]}
+    return {"cls": classify(best), "best": best, "n": len(js), "movers": sorted([j["sym"] for j in js if j["gain_after"] >= WIN])[:8],
+            "all": [{k: j[k] for k in ("sym", "pre_move", "gain_after", "lead_h")} for j in js]}  # every member kept so the win line can be re-checked at 30/40/50%
 
 
 def refresh(now=None, fetch=None):
@@ -116,7 +117,7 @@ def _bg():
     threading.Thread(target=run, daemon=True).start()
 
 
-def winrate(days=90, start=True):
+def winrate(days=90, start=True, win=WIN):
     """pie data + event list. Starts a background judge of new events (answers at once with what is already judged)."""
     d = _db()
     if start:
@@ -131,12 +132,19 @@ def winrate(days=90, start=True):
             pending += 1
             ev.append({"name": r["name"], "ts": r["ts"], "cls": "pending", "members": len(json.loads(r["members"] or "{}"))})
             continue
-        cnt[res["cls"]] += 1
-        ev.append({"name": r["name"], "ts": r["ts"], "cls": res["cls"], "best": res.get("best"), "movers": res.get("movers"), "final": bool(r["final"])})
+        al = res.get("all")
+        if al:  # re-judge at the chosen win line (default 20%)
+            best = max(al, key=lambda j: j["gain_after"])
+            cls = classify(best, win)
+            movers = sorted(j["sym"] for j in al if j["gain_after"] >= win)
+        else:
+            best, cls, movers = res.get("best"), res["cls"], res.get("movers")
+        cnt[cls] += 1
+        ev.append({"name": r["name"], "ts": r["ts"], "cls": cls, "best": best, "movers": movers[:8] if movers else [], "n_movers": len(movers or []), "final": bool(r["final"])})
     tot = sum(cnt.values())
     wins = cnt["early_win"] + cnt["late_win"]
     return {"counts": cnt, "judged": tot, "pending": pending, "win_rate": round(wins / tot * 100, 1) if tot else None,
-            "rule": "WIN = best CoinDCX member rose >= %d%% after the narrative turned hot (within %d days). late_win = it had already risen >= %d%% before (still counted as win). ran_before = move was over before. no_pump = nothing." % (WIN, WINDOW_D, LATE),
+            "win_line": win, "rule": "WIN = best CoinDCX member rose >= %d%% after the narrative turned hot (within %d days). late_win = it had already risen >= %d%% before (still counted as win). ran_before = move was over before. no_pump = nothing." % (win, WINDOW_D, LATE),
             "events": ev[:60]}
 
 

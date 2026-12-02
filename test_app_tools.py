@@ -11,4 +11,8 @@ assert T.lab_read(None, name="../x.md") == "file not found, call lab_list first"
 for n in T.TOOLS: assert n in T.DOC, n
 assert all(n in agents.TOOLS for n in T.TOOLS)
 assert MA.wants_analyst("narrative win rate dikhao") and MA.wants_analyst("backtest chalao") and not MA.wants_analyst("suggest meme coins")
+import market_live
+market_live.view = lambda: {"rows": rows, "age_s": 5, "warming": False, "coins": 2}
+u = T.unusual_page()
+assert [x["sym"] for x in u["rows"]] == ["AAA"] and u["rows"][0]["tag"] == "EARLY" and len(u["rows"][0]["why"]) >= 2, u
 print("APP TOOLS OK")
