@@ -11,7 +11,7 @@ SYS = ("You are a crypto market assistant for an Indian futures trader who trade
        "Never promise profit. Not financial advice.")
 MEME = {"DOGE", "SHIB", "PEPE", "BONK", "WIF", "FLOKI", "MEME", "TURBO", "MEW", "POPCAT", "BRETT", "NEIRO", "PNUT", "GOAT", "ACT", "FARTCOIN", "MOODENG", "GIGA", "SPX", "MOG", "BOME",
         "DOGS", "HMSTR", "CATI", "TRUMP", "PENGU", "CHILLGUY", "BABYDOGE", "TOSHI", "MYRO", "PONKE", "DEGEN", "SATS", "WEN", "SLERF", "PIPPIN", "BULLA", "BAN"}
-LEVELS = re.compile(r"\b(level|levels|support|resistance|liquidation|gex|entry|stop ?loss|sl|target|order ?book|delta|backtest|script)\b", re.I)
+LEVELS = re.compile(r"\b(level|levels|support|resistance|liquidation|gex|entry|stop ?loss|sl|target|order ?book|delta|backtest|script|scripts|backtest|narrative|narratives|win ?rate|history|range|pattern|patterns|scan|flow|unusual|research|inbox|lab|wallet|onchain|on-chain|etherscan|average)\b", re.I)
 
 
 def wants_analyst(text, syms=None):

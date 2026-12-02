@@ -1,0 +1,146 @@
+"""Narrative tracking (kept forever, owner allowed it): which coins were members of a HOT narrative on which day, and did the narrative really move.
+event = a narrative that entered our hot list (top positive, no event for it in the last 24h). Members (CoinDCX coins) + their price at that moment are stored.
+Judged later on REAL CoinDCX 15m candles (not stored): for the best member
+  pre_move  = % the coin had already risen from its 24h low when the narrative turned hot
+  gain_after = % from the entry price to the highest high in the next 3 days
+  lead_h    = hours from entry to the start (lowest low before the peak) of the move. + = we were EARLY, - = narrative came that late
+classes: early_win (gain_after >= WIN and pre_move < LATE), late_win (gain_after >= WIN, pre_move >= LATE; a late catch that still gave a big move counts as a WIN),
+         ran_before (pre_move >= 30% and gain_after < WIN: the move was already over), no_pump (nothing)."""
+import json, threading, time
+from concurrent.futures import ThreadPoolExecutor
+import store
+
+WIN, LATE, WINDOW_D, MAX_MEMBERS = 20.0, 5.0, 3, 40
+_LOCK = threading.Lock()
+_BUSY = {"on": False}
+
+
+def _db():
+    d = store.db()
+    d.execute("CREATE TABLE IF NOT EXISTS narr_events(id INTEGER PRIMARY KEY, nid TEXT, name TEXT, ts INTEGER, chg REAL, members TEXT, result TEXT, final INTEGER DEFAULT 0)")
+    d.execute("CREATE TABLE IF NOT EXISTS narr_members(ts INTEGER, nid TEXT, sym TEXT, px REAL, c60 REAL)")
+    d.execute("CREATE INDEX IF NOT EXISTS narr_members_i ON narr_members(sym, ts)")
+    return d
+
+
+def record(nid, name, chg, coins, now=None):
+    """called every time the narrative -> coins list is rebuilt. coins = [{sym, px, c60, ...}] (all CoinDCX members). Never raises."""
+    try:
+        now = int(now or time.time())
+        d = _db()
+        coins = [c for c in coins if c.get("px")][:MAX_MEMBERS]
+        d.executemany("INSERT INTO narr_members VALUES(?,?,?,?,?)", [(now, nid, c["sym"], c["px"], c.get("c60")) for c in coins])
+        last = d.execute("SELECT MAX(ts) FROM narr_events WHERE nid=?", (nid,)).fetchone()[0]
+        if coins and (not last or now - last > 86400):
+            d.execute("INSERT INTO narr_events(nid,name,ts,chg,members) VALUES(?,?,?,?,?)", (nid, name, now, chg, json.dumps({c["sym"]: c["px"] for c in coins})))
+        d.commit()
+    except Exception:
+        pass
+
+
+def judge(c, entry_ts, px0, win=WIN, late=LATE):
+    """c = [[t,o,h,l,c,q],...] 15m candles around entry. -> dict or None"""
+    pre = [x for x in c if entry_ts - 86400 <= x[0] < entry_ts]
+    post = [x for x in c if entry_ts <= x[0] <= entry_ts + WINDOW_D * 86400]
+    if not post or px0 <= 0:
+        return None
+    lo24 = min([x[3] for x in pre] or [px0])
+    pre_move = (px0 / lo24 - 1) * 100 if lo24 > 0 else 0.0
+    peak = max(post, key=lambda x: x[2])
+    gain = (peak[2] / px0 - 1) * 100
+    seg = [x for x in c if entry_ts - 86400 <= x[0] <= peak[0]]
+    if seg:
+        m = min(x[3] for x in seg)
+        start = [x for x in seg if x[3] <= m * 1.005][-1]  # last candle still at the base, not the first flat one
+    else:
+        start = peak
+    return {"pre_move": round(pre_move, 1), "gain_after": round(gain, 1), "lead_h": round((start[0] - entry_ts) / 3600, 1), "peak_t": peak[0]}
+
+
+def classify(j, win=WIN, late=LATE):
+    if j is None:
+        return "no_pump"
+    if j["gain_after"] >= win:
+        return "late_win" if j["pre_move"] >= late else "early_win"
+    return "ran_before" if j["pre_move"] >= 30 else "no_pump"
+
+
+def evaluate(ev, now=None, fetch=None):
+    """ev = row dict. -> result dict {cls, best, n, age_d}. fetch(pair,t0,t1,res) injectable for tests"""
+    now = now or time.time()
+    if fetch is None:
+        import pump_research
+        fetch = pump_research.candles
+    mem = json.loads(ev["members"] or "{}")
+    t1 = min(int(now), ev["ts"] + WINDOW_D * 86400 + 900)
+
+    def one(kv):
+        sym, px = kv
+        try:
+            j = judge(fetch("B-%s_USDT" % sym, ev["ts"] - 86400, t1, 15), ev["ts"], px)
+        except Exception:
+            return None
+        return dict(j, sym=sym) if j else None
+    with ThreadPoolExecutor(4) as ex:
+        js = [j for j in ex.map(one, list(mem.items())) if j]
+    if not js:
+        return {"cls": "no_data", "n": 0}
+    best = max(js, key=lambda j: j["gain_after"])
+    return {"cls": classify(best), "best": best, "n": len(js), "movers": sorted([j["sym"] for j in js if j["gain_after"] >= WIN])[:8]}
+
+
+def refresh(now=None, fetch=None):
+    """judge events older than 24h that are not final yet; final once older than 3 days. Runs in the background."""
+    now = now or time.time()
+    d = _db()
+    rows = d.execute("SELECT * FROM narr_events WHERE final=0 AND ts<?", (int(now) - 86400,)).fetchall()
+    for r in rows:
+        r = dict(r)
+        res = evaluate(r, now, fetch)
+        fin = 1 if now - r["ts"] >= WINDOW_D * 86400 and res.get("cls") != "no_data" else 0
+        d.execute("UPDATE narr_events SET result=?, final=? WHERE id=?", (json.dumps(res), fin, r["id"]))
+        d.commit()
+
+
+def _bg():
+    if _BUSY["on"]:
+        return
+    _BUSY["on"] = True
+
+    def run():
+        try:
+            refresh()
+        except Exception:
+            pass
+        _BUSY["on"] = False
+    threading.Thread(target=run, daemon=True).start()
+
+
+def winrate(days=90, start=True):
+    """pie data + event list. Starts a background judge of new events (answers at once with what is already judged)."""
+    d = _db()
+    if start:
+        _bg()
+    now = time.time()
+    rows = d.execute("SELECT * FROM narr_events WHERE ts>? ORDER BY ts DESC", (int(now - days * 86400),)).fetchall()
+    cnt = {"early_win": 0, "late_win": 0, "ran_before": 0, "no_pump": 0}
+    ev, pending = [], 0
+    for r in rows:
+        res = json.loads(r["result"]) if r["result"] else None
+        if not res or res.get("cls") not in cnt:
+            pending += 1
+            ev.append({"name": r["name"], "ts": r["ts"], "cls": "pending", "members": len(json.loads(r["members"] or "{}"))})
+            continue
+        cnt[res["cls"]] += 1
+        ev.append({"name": r["name"], "ts": r["ts"], "cls": res["cls"], "best": res.get("best"), "movers": res.get("movers"), "final": bool(r["final"])})
+    tot = sum(cnt.values())
+    wins = cnt["early_win"] + cnt["late_win"]
+    return {"counts": cnt, "judged": tot, "pending": pending, "win_rate": round(wins / tot * 100, 1) if tot else None,
+            "rule": "WIN = best CoinDCX member rose >= %d%% after the narrative turned hot (within %d days). late_win = it had already risen >= %d%% before (still counted as win). ran_before = move was over before. no_pump = nothing." % (WIN, WINDOW_D, LATE),
+            "events": ev[:60]}
+
+
+def coin_days(sym, days=60):
+    """on which days this coin was a member of a hot narrative"""
+    q = _db().execute("SELECT DISTINCT date(ts+19800,'unixepoch') d, nid FROM narr_members WHERE sym=? AND ts>? ORDER BY d DESC", (sym.upper(), int(time.time() - days * 86400))).fetchall()
+    return [{"day": r["d"], "narrative": r["nid"]} for r in q]

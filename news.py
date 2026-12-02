@@ -116,8 +116,13 @@ def narr_coins(rows, top_n=6, per=6):
                     continue
                 score = (r.get("vx") or 0) * 1.0 + max(0, r["c60"]) * 0.5 + max(0, r.get("f1") or 0) / max(r.get("q24") or 1, 1) * 20
                 late = (r.get("up_lo") or 0) > 60
-                cs.append({"sym": r["sym"], "c60": r["c60"], "c1440": r.get("c1440"), "vx": r.get("vx"), "up_lo": r.get("up_lo"), "late": late, "score": round(score, 2)})
+                cs.append({"sym": r["sym"], "px": r.get("px"), "c60": r["c60"], "c1440": r.get("c1440"), "vx": r.get("vx"), "up_lo": r.get("up_lo"), "late": late, "score": round(score, 2)})
             cs.sort(key=lambda z: (z["late"], -z["score"]))
+            try:
+                import narr_track
+                narr_track.record(n["id"], n["name"], n["chg"], cs)
+            except Exception:
+                pass
             out.append({"name": n["name"], "chg": n["chg"], "coins": cs[:per]})
             time.sleep(2.2)
         return out

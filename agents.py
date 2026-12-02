@@ -105,6 +105,12 @@ try:  # pump system tools (pump_ai.py); the chat keeps working even if that file
 except ImportError:
     pump_ai = None
 
+try:  # tools for every page of the app (app_tools.py)
+    import app_tools
+    TOOLS.update(app_tools.TOOLS)
+except ImportError:
+    app_tools = None
+
 SYS = ("You are a trading-analysis agent inside an order-flow terminal. Role: {work}\nFree tier: keep calls few. Reply with JSON ONLY, no markdown. "
        'Either {{"tool":"name","args":{{}}}} or {{"answer":"short text","draw":[{{"type":"line|box","t1":ms,"p1":price,"t2":ms,"p2":price}}]}}.\n'
        "Tools: get_levels(sym,tf), get_bundle(sym,tf), get_liq(sym), get_gex(ccy), get_book(sym), get_derivs(sym), get_tiers(), get_news(), get_calendar(), "
@@ -135,6 +141,8 @@ if pump_ai:
     CHAT_SYS += pump_ai.DOC + "\n"
 if market_ai:
     CHAT_SYS += market_ai.DOC + "\n"
+if app_tools:
+    CHAT_SYS += app_tools.DOC + "\n"
 
 
 

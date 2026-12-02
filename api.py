@@ -295,6 +295,12 @@ def handle(method, path, headers, body, client_ip="?"):
             except (TypeError, ValueError):
                 return _r(400, {"error": "bad parameters"})
             return _r(st, obj)
+        if p == "/api/narr/winrate":
+            import narr_track
+            return _r(200, narr_track.winrate(_q(qs, "days", 90, float)))
+        if p == "/api/narr/coin":
+            import narr_track
+            return _r(200, narr_track.coin_days(_q(qs, "sym", "")))
         if p == "/api/narr/history":
             return _r(200, store.narr_hist(_q(qs, "id", ""), _q(qs, "days", 30, float)))
         if p == "/api/narratives":
