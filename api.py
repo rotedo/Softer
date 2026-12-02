@@ -260,6 +260,15 @@ def handle(method, path, headers, body, client_ip="?"):
             if not rows:
                 return _r(400, {"error": "market data is still loading, try again in a minute"})
             return _r(200, candle_scan.scan_patterns(rows, data.get("tfs") or [15], data.get("pats") or [], data.get("minvol", 0)))
+        if p == "/api/candles/range" and method == "POST":  # Daily Range scanner (candle_scan.range_scan)
+            import market_live, candle_scan
+            rows = market_live.view()["rows"]
+            if not rows:
+                return _r(400, {"error": "market data is still loading, try again in a minute"})
+            try:
+                return _r(200, candle_scan.range_scan(rows, data.get("days", 5), data.get("avg_min", 30), data.get("min_hit"), data.get("today_min", 10), data.get("minvol", 1), data.get("top", 10)))
+            except (TypeError, ValueError):
+                return _r(400, {"error": "bad numbers"})
         if p == "/api/lab":
             import os, re
             d = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lab_results")
