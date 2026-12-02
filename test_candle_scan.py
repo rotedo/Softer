@@ -46,3 +46,23 @@ assert len(x["ohlc"]) <= 40 and len(x["ohlc"][0]) == 4 and x["type"] == "candles
 assert S.scan_patterns(rows, [999999], [], 0)["tfs"] == [15], "bad interval falls back"
 assert all(m["desc"] and m["name"] for m in S.meta()) and len(S.meta()) >= 25
 print("CANDLE SCAN + FREE INTERVALS: ALL TESTS PASSED (fake data only)")
+
+# ---- Daily Range scanner (fake data) ----
+import candle_scan as S2
+now = int(time.time()); day0 = now // 86400 * 86400
+def mk(rngs):  # daily candles, oldest first, the last one is "forming" and gets dropped
+    return [[day0 - (len(rngs) - i) * 86400, 10, 10 * (1 + r / 100), 10, 10, 1000.0] for i, r in enumerate(rngs)] + [[day0, 10, 10, 10, 10, 1.0]]
+FAKE = {"B-HOT_USDT": mk([40, 38, 45, 35, 42, 50]), "B-MID_USDT": mk([20, 25, 30, 22, 28, 24]), "B-COLD_USDT": mk([40, 38, 45, 35, 42, 50]), "B-NEW_USDT": mk([40, 50])}
+S2._CACHE.clear()
+for pr, rs in FAKE.items():
+    S2._CACHE[(pr, 1440)] = (time.time(), rs[:-1])
+def c5(r): return [[now - (288 - i) * 300, 10, 10 * (1 + r / 100) if i == 5 else 10, 10, 10, 50.0] for i in range(288)]
+M.C.clear(); M.C.update({"B-HOT_USDT": c5(30), "B-MID_USDT": c5(30), "B-COLD_USDT": c5(2), "B-NEW_USDT": c5(30)})
+rows2 = [{"sym": s, "px": 10, "q24": 5e6, "vx": 1.0} for s in ("HOT", "MID", "COLD", "NEW")]
+res = S2.range_scan(rows2, days=5, avg_min=30, min_hit=4, today_min=10)
+assert [r["sym"] for r in res["rows"]] == ["HOT"], res          # MID too small, COLD went quiet, NEW has too little history
+assert res["rows"][0]["avg"] == 42.0 and res["rows"][0]["hits"] == 5 and len(res["rows"][0]["days"]) == 5
+assert [r["sym"] for r in S2.range_scan(rows2, 5, 30, 4, 0)["rows"]] == ["HOT", "COLD"], "today filter off -> COLD returns, biggest avg first"
+assert [r["sym"] for r in S2.range_scan(rows2, 5, 20, 3, 10)["rows"]] == ["HOT", "MID"]
+assert S2.range_scan(rows2, 5, 30, 4, 10, minvol_m=10)["rows"] == [], "volume filter"
+print("range_scan OK")
