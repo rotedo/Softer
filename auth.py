@@ -42,8 +42,9 @@ def set_password(pw):
 
 def limited(ip):
     t = time.time()
-    _FAILS[ip] = [x for x in _FAILS.get(ip, []) if t - x < 900]
-    return len(_FAILS[ip]) >= 5
+    for k in (ip, "*"):
+        _FAILS[k] = [x for x in _FAILS.get(k, []) if t - x < 900]
+    return len(_FAILS[ip]) >= 5 or len(_FAILS["*"]) >= 40  # 5 per address, 40 in total (guessing from many addresses)
 
 
 def login(pw, ip):
@@ -53,6 +54,7 @@ def login(pw, ip):
         _FAILS.pop(ip, None)
         return token()
     _FAILS.setdefault(ip, []).append(time.time())
+    _FAILS.setdefault("*", []).append(time.time())
     return None
 
 

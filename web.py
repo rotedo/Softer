@@ -86,13 +86,23 @@ def start_server(db, state, port):
             self.send_header("Content-Length", str(len(body)))
             for k, v in (extra or {}).items():
                 self.send_header(k, v)
+            for k, v in (("X-Content-Type-Options", "nosniff"), ("X-Frame-Options", "DENY"), ("Referrer-Policy", "no-referrer"), ("Permissions-Policy", "camera=(), microphone=(), geolocation=()")):
+                self.send_header(k, v)
             self.end_headers()
             self.wfile.write(body)
+
+        def _ip(self):
+            """X-Real-IP is only believed when the request comes from this machine (own reverse proxy); otherwise an attacker could fake it and skip the login limit"""
+            peer = self.client_address[0]
+            return (self.headers.get("X-Real-IP") or peer) if peer in ("127.0.0.1", "::1") else peer
+
+        def _authed(self):
+            return api.auth.valid(api._cookie(dict(self.headers)))
 
         def _api(self, method):
             n = int(self.headers.get("Content-Length") or 0)
             body = self.rfile.read(min(n, 1_000_000)) if n else b""
-            ip = self.headers.get("X-Real-IP") or self.client_address[0]
+            ip = self._ip()
             self._send(*api.handle(method, self.path, dict(self.headers), body, ip))
 
         def _stream(self):
@@ -140,6 +150,8 @@ def start_server(db, state, port):
                 return self._stream()
             if self.path.startswith("/api/"):
                 return self._api("GET")
+            if (self.path.startswith("/mode") or self.path.startswith("/diag")) and not self._authed():
+                return self._send(401, "application/json", b'{"error": "login required"}')
             if self.path.startswith("/mode"):
                 q = parse_qs(urlparse(self.path).query)
                 if "live" in q:
@@ -158,6 +170,8 @@ def start_server(db, state, port):
                         return self._send(200, "text/html; charset=utf-8", f.read())
                 except OSError:
                     return self._send(404, "text/plain", b"app.html not found")
+            if self.path.startswith("/health") and not self._authed():
+                return self._send(200, "application/json", b'{"ok": true}')  # details only for a logged-in owner
             if self.path.startswith("/health"):
                 return self._send(200, "application/json", json.dumps(snapshot(db, state)).encode())
             self._send(200, "text/html", PAGE.encode())

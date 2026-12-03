@@ -82,7 +82,7 @@ def handle(method, path, headers, body, client_ip="?"):
             t = auth.login(data.get("password", ""), client_ip)
             if not t:
                 return _r(401, {"error": "wrong password"})
-            return _r(200, {"ok": True}, {"Set-Cookie": f"ft={t}; HttpOnly; SameSite=Strict; Path=/; Max-Age={auth.TTL}"})
+            return _r(200, {"ok": True}, {"Set-Cookie": f"ft={t}; HttpOnly; SameSite=Strict; Path=/; Max-Age={auth.TTL}" + ("; Secure" if str({k.lower(): v for k, v in headers.items()}.get("x-forwarded-proto", "")).lower() == "https" else "")})
         if p == "/api/logout":
             return _r(200, {"ok": True}, {"Set-Cookie": "ft=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0"})
         if not auth.configured():
