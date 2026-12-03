@@ -29,9 +29,10 @@ Dashboard, Market board, Money flow (tabs: Money in / out / Pump chance / Sudden
 - Pattern mining (lab_results/pattern_mine.md): no candlestick pattern has edge; momentum signals (volume spike, 20-candle breakout, RSI>70) appear before big moves 1.5-2.6x more. Chain map in lab_results/chain_map.md.
 
 ## Saved data (unusual_log.py, tables in app.db)
-- unusual_log: every 5 min all unusual coins (price, vol x, moves, flow, tag, why); unusual_events: first time a coin turns unusual (none in last 6h), after 24h judged on real 15m candles: max_gain / max_dd. Loop started in main.py, keeps market_live refreshing even if the app is closed; switch kv `unusual_log` ('0' off).
-- Settings > Saved data: per table rows + date range, Download (CSV via /api/export?name=), Clear (POST /api/export/clear), logging on/off. Tables: narr_hist, narr_events, narr_members, unusual_log, unusual_events. Claude cannot reach his EC2, so deleting is done by him with the Clear button.
-- Idea he wants: use unusual_events (and pumped coins) to improve the detectors: what did coins look like before a real move (compare gain>=20% events vs others).
+- Unusual coins: ONLY the first catch of a coin (none in last 6h) is saved in unusual_events (sym, time, price, why, tag). After 24h judged on real 15m candles: max_gain, max_dd, start_h (hours from catch until the pump started), peak_h, pumped yes/no at the win line (20% default; buttons 20/30/40/50). No 5-minute log (old unusual_log table is dropped). Loop (every 5 min check, not saved) started in main.py; switch kv `unusual_log`.
+- Unusual page top = track record (/api/unusual/stats?win=): judged, pumped, no pump, median start hour, last 10 catches.
+- Settings > Saved data: Download (CSV, /api/export?name=) and Clear (POST /api/export/clear) for narr_hist, narr_events, narr_members, unusual_events. CLEAR DOES NOT RESET PIE/HIT-RATE: judged (final) events are first counted into kv `cleared_totals` (narrative classes per line 20/30/40/50; unusual judged + pumped per line), then deleted; unjudged events stay. narr_hist/narr_members just go. Claude cannot reach his EC2; he clears himself.
+- Idea he wants: compare pumped vs no-pump unusual catches (why text, up_lo, vx) to improve detectors.
 
 ## Open ideas / known gaps
 1. Gate live alerts by volume spike + 20-candle breakout + RSI>70 and test with lab on 60 days.

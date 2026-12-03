@@ -301,6 +301,9 @@ def handle(method, path, headers, body, client_ip="?"):
         if p == "/api/narr/coin":
             import narr_track
             return _r(200, narr_track.coin_days(_q(qs, "sym", "")))
+        if p == "/api/unusual/stats":
+            import unusual_log
+            return _r(200, unusual_log.summary(_q(qs, "win", 20, float)))
         if p == "/api/export/info":
             import unusual_log
             return _r(200, unusual_log.info())

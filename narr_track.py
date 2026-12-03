@@ -141,6 +141,13 @@ def winrate(days=90, start=True, win=WIN):
             best, cls, movers = res.get("best"), res["cls"], res.get("movers")
         cnt[cls] += 1
         ev.append({"name": r["name"], "ts": r["ts"], "cls": cls, "best": best, "movers": movers[:8] if movers else [], "n_movers": len(movers or []), "final": bool(r["final"])})
+    try:  # events cleared from the server earlier (Settings > Saved data) still count
+        import unusual_log
+        old = unusual_log.totals()
+        for k in cnt:
+            cnt[k] += int(old.get("n%d_%s" % (int(win), k), 0))
+    except Exception:
+        pass
     tot = sum(cnt.values())
     wins = cnt["early_win"] + cnt["late_win"]
     return {"counts": cnt, "judged": tot, "pending": pending, "win_rate": round(wins / tot * 100, 1) if tot else None,
