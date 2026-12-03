@@ -153,7 +153,7 @@ async function api(p,o={}){const r=await fetch(p,Object.assign({credentials:'sam
   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('error '+r.status));return j}
 const post=(p,b)=>api(p,{method:'POST',body:JSON.stringify(b||{})});
 const age=s=>s==null?'-':s<90?Math.round(s)+'s':s<5400?Math.round(s/60)+'m':s<172800?Math.round(s/3600)+'h':Math.round(s/86400)+'d';
-const tm=ms=>new Date(ms).toLocaleString([], {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+const tm=ms=>new Date(ms).toLocaleString([], {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',hour12:true});
 const fmt=v=>v>=1e9?(v/1e9).toFixed(2)+'B':v>=1e6?(v/1e6).toFixed(1)+'M':v>=1e3?(v/1e3).toFixed(0)+'K':String(Math.round(v));
 
 /* ---- loading animations ---- */
@@ -180,7 +180,11 @@ function drawerPaint(){$('#dm').innerHTML=NAV.map(n=>`<button class="opt ${n[0]=
 function setMain(h){const m=$('#m');m.innerHTML=h;m.classList.remove('enter');void m.offsetWidth;m.classList.add('enter');m.scrollTop=0}
 function show(t){clearInterval(TIMER);busy(0);
  TAB=t;$('#title').textContent=NAV.find(n=>n[0]==t)[2];drawerPaint();
- ({home,board,flow,scan,drange,narr,ai,scripts,pump,inbox,lab,research,unusual,sigrec,settings})[t]()}
+ ({home,board,flow,scan,drange,narr,ai,scripts,pump,inbox,lab,research,unusual,sigrec,settings})[t]();ageLine(t)}
+const AGEK={narr:[['narratives','Narratives'],['narr_coins','Coins match']],board:[['board','Board']],flow:[['board','Board']],unusual:[['board','Board']]};
+let AGET=0;
+function ageLine(t){clearInterval(AGET);if(!AGEK[t])return;const paint=async()=>{if(TAB!=t)return;try{const a=await api('/api/ages');const m=$('#m');if(!m||TAB!=t)return;let e=$('#agel');if(!e){e=document.createElement('div');e.id='agel';e.style.cssText='font-size:12px;opacity:.75;padding:2px 4px 6px';m.insertBefore(e,m.firstChild)}
+  e.innerHTML=AGEK[t].map(([k,n])=>a[k]?n+' data update: <b>'+ftx(a[k])+'</b> ('+ago(a[k])+' pehle)':n+': abhi aaya nahi').join(' &middot; ')}catch(x){}};setTimeout(paint,1800);AGET=setInterval(paint,20000)}
 $('#openMenu').onclick=()=>{drawerPaint();menu(true)};$('#closeMenu').onclick=()=>menu(false);$('#scrim').onclick=()=>menu(false);
 
 
@@ -411,8 +415,8 @@ async function pLive(){
   $('#lv1').textContent='last cycle '+(l.last_cycle_s??'-')+'s'+(l.last_error?' | error: '+l.last_error:'')+' | caught '+l.caught;
   $('#wl').textContent=(l.watch||[]).map(w=>w.sym+'  '+w.since_min+' min  '+w.sensors.join('+')+(w.alerted?'  ALERTED':'')).join('\n')||'खाली';
   $('#cu').textContent=(l.custom&&l.custom.length?'मेरे setups: '+l.custom.join(', '):'मेरे setups: कोई नहीं')+(l.custom_error?' | '+l.custom_error:'');
-  $('#jr').textContent=(l.journal||[]).map(r=>new Date(r.ts).toLocaleString()+'  '+r.sym+'  @'+r.price+'\n  कारण: '+Object.entries(r.reasons).map(e=>e[0]+' ('+e[1]+')').join('; ')+'\n  '+(r.verdict?r.why:'चल रहा'+(r.path?': अब तक ऊपर +'+r.path.peak+'%, नीचे '+r.path.trough+'%':''))).join('\n\n')||'अभी कोई अलर्ट नहीं';
-  $('#rc').textContent=(l.recent||[]).map(a=>new Date(a.ts).toLocaleTimeString()+' '+a.sym+' '+a.score+'/100 @'+a.price).join('\n')||'अभी कोई नहीं'}catch(e){if($('#lv1'))$('#lv1').textContent=e.message}};
+  $('#jr').textContent=(l.journal||[]).map(r=>new Date(r.ts).toLocaleString([],{hour12:true})+'  '+r.sym+'  @'+r.price+'\n  कारण: '+Object.entries(r.reasons).map(e=>e[0]+' ('+e[1]+')').join('; ')+'\n  '+(r.verdict?r.why:'चल रहा'+(r.path?': अब तक ऊपर +'+r.path.peak+'%, नीचे '+r.path.trough+'%':''))).join('\n\n')||'अभी कोई अलर्ट नहीं';
+  $('#rc').textContent=(l.recent||[]).map(a=>new Date(a.ts).toLocaleTimeString([],{hour12:true})+' '+a.sym+' '+a.score+'/100 @'+a.price).join('\n')||'अभी कोई नहीं'}catch(e){if($('#lv1'))$('#lv1').textContent=e.message}};
  tick();TIMER=setInterval(tick,4000)}
 async function pBack(){
  const rowsH=g=>GR[g].map((r,i)=>`<div class="prow"><input class="upi" placeholder="COIN" value="${esc(r.c)}" autocapitalize="characters" autocomplete="off" spellcheck="false" data-g="${g}" data-i="${i}" data-f="c"><input type="date" value="${esc(r.d)}" data-g="${g}" data-i="${i}" data-f="d"><button class="b d" data-x="${g}:${i}">✕</button></div>`).join('');
@@ -552,8 +556,11 @@ function editor(s){
 
 /* ---------------- Settings ---------------- */
 async function settings(){
- setMain('<div id="s-ai">'+skRows(2)+'</div><div id="s-wl"></div><div id="s-https"></div><div id="s-tg"></div><div id="s-oc"></div><div id="s-sec"></div><div id="s-dl"></div><div id="s-pw"></div><div id="s-h"></div>');
- aiKeys();wl();hs();tg();oc();secCard();dlData();pw();health();TIMER=setInterval(health,5000)}
+ setMain('<div id="s-ai">'+skRows(2)+'</div><div id="s-wl"></div><div id="s-https"></div><div id="s-tg"></div><div id="s-oc"></div><div id="s-nt"></div><div id="s-sec"></div><div id="s-dl"></div><div id="s-pw"></div><div id="s-h"></div>');
+ aiKeys();wl();hs();tg();oc();notifCard();secCard();dlData();pw();health();TIMER=setInterval(health,5000)}
+async function notifCard(){try{const d=await api('/api/notify/prefs');const e=$('#s-nt');if(!e)return;const L={unusual:'Unusual coins (naya coin pakda gaya)',narr:'Naya hot narrative',gainers:'Naye top gainers (top-10 mein aaye)'};
+ e.innerHTML='<div class="card"><h3>Telegram alerts (naye signal)</h3><small>Har ek ko alag ON/OFF. Ek din mein ek type ke max 30 message. Message mein exact time (12 ghante ka) aur kitne der pehle likha aata hai.</small>'+Object.keys(L).map(k=>`<div class="row" style="padding:8px 0;border-top:1px solid var(--line)"><span class="grow">${L[k]}</span><button class="b ${d[k]?'p':''}" data-nt="${k}">${d[k]?'ON':'OFF'}</button></div>`).join('')+'</div>';
+ e.querySelectorAll('[data-nt]').forEach(b=>b.onclick=async()=>{await post('/api/notify/prefs',{kind:b.dataset.nt,on:b.textContent!='ON'});notifCard()})}catch(x){}}
 function secCard(){const e=$('#s-sec');if(!e)return;e.innerHTML='<div class="card"><h3>Security check</h3><small>Server ki suraksha ka read-only checklist (kuch badalta nahi).</small><div class="row" style="margin-top:6px"><button class="b" id="secb">Check karo</button></div><div id="secr"></div></div>';
  $('#secb').onclick=async()=>{$('#secr').innerHTML=loadBox('check');try{const r=await api('/api/security');$('#secr').innerHTML=r.map(x=>`<div style="padding:5px 0;border-top:1px solid var(--line)"><b class="${x.s=='OK'?'ok':x.s=='WARN'?'bad':''}">${x.s}</b> <b>${esc(x.t)}</b><br><small>${esc(x.d)}</small></div>`).join('')}catch(e){$('#secr').innerHTML='<small class="bad">'+esc(e.message)+'</small>'}}}
 async function dlData(){
@@ -634,24 +641,24 @@ ${h.collector?`  <div class="card"><h3>Tables (how old is the newest row)</h3><t
 function sigrec(){setMain('<div class="card"><h3>Signal record</h3><small>Jo bhi alert / script signal gaya, wo save hota hai aur 24 ghante baad asli candles se judge hota hai: pump hua ya nahi, kitna, kitne ghante baad shuru.</small></div><div id="sg">'+loadBox('record')+'</div>');
  const go=async()=>{try{const w=await api('/api/signals/stats?win='+(window.SWIN||20));if(TAB!='sigrec')return;$('#sg').innerHTML=`<div class="card"><div class="seg">${[20,30,40,50].map(v=>`<button data-sw="${v}" class="${(window.SWIN||20)==v?'on':''}">${v}%+</button>`).join('')}</div>${w.judged?`<div>Judge hue <b>${w.judged}</b> &middot; pump <b>${w.pumped}</b> &middot; hit rate <b>${w.hit_rate}%</b></div>`:'<small>Abhi koi judge nahi hua (24 ghante baad aata hai).</small>'}${w.pending?'<small> '+w.pending+' baaki.</small>':''}</div>
   ${w.by_kind.length?'<div class="card"><table><tr><th>type<th>judge<th>pump<th>hit<th>shuru</tr>'+w.by_kind.map(k=>`<tr><td>${esc(k.kind)}<td>${k.judged}<td>${k.pumped}<td>${k.hit_rate}%<td>${k.median_start_h!=null?k.median_start_h+'h':'-'}</tr>`).join('')+'</table></div>':''}
-  <div class="card">${w.recent.slice(0,15).map(e=>`<div><small>${new Date(e.ts*1000+19800000).toISOString().slice(5,16).replace('T',' ')} <b>${esc(e.sym)}</b> ${esc(e.kind)} ${e.side} &rarr; max ${pc(e.max_gain)}, gira ${pc(e.max_dd)}${e.start_h!=null?', shuru '+e.start_h+'h baad':''}</small></div>`).join('')||'<small>-</small>'}</div>`;
+  <div class="card">${w.recent.slice(0,15).map(e=>`<div><small>${ftx(e.ts)} <b>${esc(e.sym)}</b> ${esc(e.kind)} ${e.side} &rarr; max ${pc(e.max_gain)}, gira ${pc(e.max_dd)}${e.start_h!=null?', shuru '+e.start_h+'h baad':''}</small></div>`).join('')||'<small>-</small>'}</div>`;
   document.querySelectorAll('#sg [data-sw]').forEach(b=>b.onclick=()=>{window.SWIN=+b.dataset.sw;go()})}catch(e){$('#sg').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}};
  go();TIMER=setInterval(go,60000)}
 
 /* ---------------- Unusual coins (REAL live CoinDCX board) ---------------- */
-const ftx=t=>{if(!t)return '-';const d=new Date(t*1000);return d.toLocaleDateString([],{day:'2-digit',month:'short'})+', '+d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})},
-ft=t=>{if(!t)return '-';const d=new Date(t*1000),n=new Date(),tm=d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});return d.toDateString()==n.toDateString()?tm:d.toLocaleDateString([],{day:'2-digit',month:'short'})+' '+tm},ago=t=>{const m=Math.max(0,Math.round((Date.now()/1000-t)/60));return m<60?m+' min':Math.floor(m/60)+' ghanta '+(m%60)+' min'};
+const ftx=t=>{if(!t)return '-';const d=new Date(t*1000);return d.toLocaleDateString([],{day:'2-digit',month:'short'})+', '+d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true})},
+ft=t=>{if(!t)return '-';const d=new Date(t*1000),n=new Date(),tm=d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:true});return d.toDateString()==n.toDateString()?tm:d.toLocaleDateString([],{day:'2-digit',month:'short'})+' '+tm},ago=t=>{const m=Math.max(0,Math.round((Date.now()/1000-t)/60));return m<60?m+' min':Math.floor(m/60)+' ghanta '+(m%60)+' min'};
 function unusual(){setMain('<div class="card"><h3>Unusual coins (abhi, live)</h3><small>CoinDCX ke saare futures coins: volume ya move normal se alag. Asli 5m candles, kuch save nahi hota. Info only, pump ki guarantee nahi.</small></div><div id="ux">'+loadBox('board load')+'</div>');
  const go=async()=>{try{const d=await api('/api/unusual');if(TAB!='unusual')return;$('#ux').innerHTML=d.warming?'<div class="card">Market data load ho raha hai, 1 min baad.</div>':(d.rows.length?d.rows.map(r=>`<div class="card"><div class="row"><b class="grow">${esc(r.sym)}</b><span class="pct ${r.tag=='EARLY'?'up':'dn'}">${r.tag}</span></div><small>${r.why.map(esc).join(' &middot; ')}</small><br>${r.first_ts?`<small><b>Pakda gaya: ${ftx(r.first_ts)}</b> (${ago(r.first_ts)} pehle)</small><br>`:''}<small>5m ${pc(r.c5)} &middot; 1h ${pc(r.c60)} &middot; 4h ${pc(r.c240)} &middot; 24h ${pc(r.c1440)} &middot; low se +${Math.round(r.up_lo||0)}% &middot; 24h turnover $${fmt(r.q24)}</small></div>`).join(''):'<div class="card"><small>Abhi koi coin unusual nahi.</small></div>')}catch(e){$('#ux').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}};
 const stats=async()=>{try{const w=await api('/api/unusual/stats?win='+(window.UWIN||20));if(TAB!='unusual')return;const o=$('#us');if(o)o.remove();const h=document.createElement('div');h.id='us';
   h.innerHTML=`<div class="card"><h3>Unusual ka track record${w.hit_rate!=null?': '+w.hit_rate+'% pump hue':''}</h3><div class="seg">${[20,30,40,50].map(v=>`<button data-uw="${v}" class="${(window.UWIN||20)==v?'on':''}">${v}%+</button>`).join('')}</div>${w.judged?`<div>Judge hue: <b>${w.judged}</b> &middot; pump hue: <b>${w.pumped}</b> &middot; no pump: <b>${w.no_pump}</b>${w.median_start_h!=null?' &middot; pump aam taur par catch ke '+w.median_start_h+'h baad shuru':''}</div>`:'<small>Abhi koi judge nahi hua. Catch ke 24 ghante baad result aata hai.</small>'}${w.pending?'<small> '+w.pending+' judge hona baaki.</small>':''}
-  ${w.recent.slice(0,10).map(e=>`<div><small>${new Date(e.ts*1000+19800000).toISOString().slice(5,16).replace('T',' ')} <b>${esc(e.sym)}</b> ${e.pumped?'PUMP +'+e.max_gain+'% ('+(e.start_h>0?e.start_h+'h baad shuru':'pehle se chal raha')+', peak '+e.peak_h+'h)':'no pump (max '+e.max_gain+'%)'}</small></div>`).join('')}</div>`;
+  ${w.recent.slice(0,10).map(e=>`<div><small>${ftx(e.ts)} <b>${esc(e.sym)}</b> ${e.pumped?'PUMP +'+e.max_gain+'% ('+(e.start_h>0?e.start_h+'h baad shuru':'pehle se chal raha')+', peak '+e.peak_h+'h)':'no pump (max '+e.max_gain+'%)'}</small></div>`).join('')}</div>`;
   $('#m').insertBefore(h,$('#m').firstChild);document.querySelectorAll('#us [data-uw]').forEach(b=>b.onclick=()=>{window.UWIN=+b.dataset.uw;stats()})}catch(e){}};
  go();stats();TIMER=setInterval(go,45000)}
 
 /* ---------------- Research (REAL data, /api/research/*) ---------------- */
 const RS={rows:[],sel:new Set(),rep:{},job:null,args:null};
-const rk=r=>r.pair+'|'+r.low_ts, rt=s=>new Date(s*1000).toLocaleString([], {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+const rk=r=>r.pair+'|'+r.low_ts, rt=s=>new Date(s*1000).toLocaleString([], {hour12:true,day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
 const rp=v=>v==null?'-':v>=1?(+v).toFixed(4):(+v).toPrecision(4), rd=s=>s<3600?Math.round(s/60)+' min':s<172800?(s/3600).toFixed(1)+' h':(s/86400).toFixed(1)+' d';
 const RSTAT={Completed:'',Retracing:'wr','Near High':'up',Ongoing:'up'};
 function rsParams(){const pv=$('#rsd').value,dv=$('#rsu').value;let days=pv=='c'?+$('#rsdc').value||7:+pv,to=null;

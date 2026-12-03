@@ -310,6 +310,23 @@ def handle(method, path, headers, body, client_ip="?"):
         if p == "/api/unusual/stats":
             import unusual_log
             return _r(200, unusual_log.summary(_q(qs, "win", 20, float)))
+        if p == "/api/notify/prefs":
+            import notify_tg
+            if method == "POST":
+                try:
+                    return _r(200, notify_tg.set_pref(str(data.get("kind", "")), bool(data.get("on"))))
+                except ValueError as e:
+                    return _r(400, {"error": str(e)})
+            return _r(200, notify_tg.prefs())
+        if p == "/api/ages":  # when each data source was last refreshed (unix seconds), for the "updated X ago" line on pages
+            import news, market_live
+            t = time.time()
+            v = market_live.view()
+            ages = {"board": (t - v["age_s"]) if v.get("age_s") is not None else None}
+            for key, name in (("narr", "narratives"), ("narr_coins", "narr_coins")):
+                c = news._CACHE.get(key)
+                ages[name] = c[0] if c else None
+            return _r(200, ages)
         if p == "/api/security":  # read-only checklist of this machine (owner only)
             import sec_check
             return _r(200, sec_check.run(str({kk.lower(): v for kk, v in headers.items()}.get("x-forwarded-proto", "")).lower() == "https"))

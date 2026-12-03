@@ -34,6 +34,12 @@ def snapshot(rows, now=None):
         last = d.execute("SELECT MAX(ts) FROM unusual_events WHERE sym=?", (r["sym"],)).fetchone()[0]
         if not last or now - last > 6 * 3600:
             d.execute("INSERT INTO unusual_events(sym,ts,px,vx,c60,up_lo,tag,why) VALUES(?,?,?,?,?,?,?,?)", (r["sym"], now, r.get("px"), r.get("vx"), r.get("c60"), r.get("up_lo"), r.get("tag"), why))
+            d.commit()
+            try:
+                import notify_tg
+                notify_tg.unusual(r["sym"], r.get("px"), r.get("tag"), why, now)
+            except Exception:
+                pass
     d.commit()
 
 
@@ -81,6 +87,31 @@ def signal(kind, sym, px, why="", side="long", ts=None):
         pass
 
 
+def gainers(rows, now=None):
+    """coins that just entered the top-10 of 24h gainers (liquid coins only). First run only seeds the list (no flood). Each new one is saved as a signal (kind GAINER) and sent to Telegram."""
+    now = now or time.time()
+    seen = json.loads(store.kv_get("gainer_seen", "null") or "null")
+    top = sorted([r for r in rows if (r.get("q24") or 0) >= 500000 and (r.get("c1440") or 0) > 0], key=lambda r: -r["c1440"])[:10]
+    first = seen is None
+    seen = {k: v for k, v in (seen or {}).items() if now - v < 12 * 3600}
+    new = []
+    for r in top:
+        if r["sym"] not in seen:
+            new.append(r)
+        seen[r["sym"]] = seen.get(r["sym"], now)
+    store.kv_set("gainer_seen", json.dumps(seen))
+    if first:
+        return []
+    for r in new:
+        signal("GAINER", r["sym"], r.get("px"), "24h %+.1f%%" % r["c1440"], ts=now)
+        try:
+            import notify_tg
+            notify_tg.gainer(r["sym"], r.get("px"), r["c1440"], now)
+        except Exception:
+            pass
+    return [r["sym"] for r in new]
+
+
 def _loop():
     import app_tools, market_live
     n = 0
@@ -88,6 +119,7 @@ def _loop():
         try:
             if str(store.kv_get("unusual_log", "1")) != "0":
                 market_live.touch()  # keeps the live board refreshing even when the app is closed
+                gainers(market_live.view()["rows"])
                 u = app_tools.unusual_page()
                 if not u.get("warming") and u["rows"]:
                     snapshot(u["rows"])

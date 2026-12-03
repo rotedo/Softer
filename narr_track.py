@@ -33,6 +33,12 @@ def record(nid, name, chg, coins, now=None):
         last = d.execute("SELECT MAX(ts) FROM narr_events WHERE nid=?", (nid,)).fetchone()[0]
         if coins and (not last or now - last > 86400):
             d.execute("INSERT INTO narr_events(nid,name,ts,chg,members) VALUES(?,?,?,?,?)", (nid, name, now, chg, json.dumps({c["sym"]: c["px"] for c in coins})))
+            d.commit()
+            try:
+                import notify_tg
+                notify_tg.narr(name, chg, [c["sym"] for c in coins], now)
+            except Exception:
+                pass
         d.commit()
     except Exception:
         pass
