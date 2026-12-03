@@ -310,6 +310,9 @@ def handle(method, path, headers, body, client_ip="?"):
         if p == "/api/unusual/stats":
             import unusual_log
             return _r(200, unusual_log.summary(_q(qs, "win", 20, float)))
+        if p == "/api/security":  # read-only checklist of this machine (owner only)
+            import sec_check
+            return _r(200, sec_check.run(str({kk.lower(): v for kk, v in headers.items()}.get("x-forwarded-proto", "")).lower() == "https"))
         if p == "/api/export/info":
             import unusual_log
             return _r(200, unusual_log.info())
