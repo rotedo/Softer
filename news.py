@@ -1,4 +1,6 @@
 """Economic calendar + crypto headlines (titles and links only; ranking by keywords or Gemini)."""
+import threading
+import urllib.error
 import json, os, time, urllib.request, xml.etree.ElementTree as ET
 from datetime import datetime
 
@@ -6,25 +8,79 @@ CAL_URL = "https://nfs.faireconomy.media/ff_calendar_thisweek.json"
 FEEDS = {"CoinDesk": "https://www.coindesk.com/arc/outboundfeeds/rss/", "Cointelegraph": "https://cointelegraph.com/rss"}
 KEYS = ("fed", "cpi", "nfp", "etf", "hack", "sec ", "binance", "rate", "liquidat", "fomc", "inflation", "ban", "lawsuit", "exploit")
 _CACHE = {}
+_FAILED = {}
+
+
+_CG = {"last": 0.0, "lock": threading.Lock()}
+CG_GAP = 7.0  # CoinGecko free plan allows only ~10 calls a minute for the whole server: one call every 7 s, shared by every page
 
 
 def _get(url, timeout=8):
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 orderflow-terminal"})
-    return urllib.request.urlopen(req, timeout=timeout).read()
+    if "coingecko.com" not in url:
+        return urllib.request.urlopen(req, timeout=timeout).read()
+    with _CG["lock"]:  # one CoinGecko call at a time, spaced out; on HTTP 429 wait and try once more
+        for attempt in (0, 1):
+            wait = CG_GAP - (time.time() - _CG["last"])
+            if wait > 0:
+                time.sleep(wait)
+            _CG["last"] = time.time()
+            try:
+                return urllib.request.urlopen(req, timeout=timeout).read()
+            except urllib.error.HTTPError as e:
+                if e.code != 429 or attempt:
+                    raise
+                try:
+                    ra = float(e.headers.get("Retry-After") or 30)
+                except ValueError:
+                    ra = 30.0
+                time.sleep(min(max(ra, 10.0), 45.0))
+                _CG["last"] = time.time()
 
 
 def _cached(k, ttl, fn):
     t = time.time()
     if k in _CACHE and t - _CACHE[k][0] < ttl:
         return _CACHE[k][1]
+    if k in _FAILED and t - _FAILED[k][0] < 90:  # failed a moment ago: do not hammer CoinGecko, show old data / the same error
+        return _CACHE[k][1] if k in _CACHE else _FAILED[k][1]
     try:
         v = fn()
         _CACHE[k] = (t, v)
+        _FAILED.pop(k, None)
         return v
     except Exception as e:
+        err = {"error": ("CoinGecko ne abhi limit lagayi (HTTP 429), 1-2 min baad apne aap chalega" if "429" in str(e) else f"{type(e).__name__}: {e}")[:140]}
+        _FAILED[k] = (t, err)
         if k in _CACHE:
             return _CACHE[k][1]
-        return {"error": f"{type(e).__name__}: {e}"[:120]}
+        return err
+
+
+_RUN = set()
+
+
+def _bg(k, ttl, fn):
+    """slow job (many CoinGecko calls, ~1 min): answer at once with the last good result; recompute in a background thread when it is old."""
+    t = time.time()
+    c = _CACHE.get(k)
+    if c and t - c[0] < ttl:
+        return c[1]
+    if k not in _RUN and not (k in _FAILED and t - _FAILED[k][0] < 90):
+        _RUN.add(k)
+
+        def job():
+            try:
+                _CACHE[k] = (time.time(), fn())
+                _FAILED.pop(k, None)
+            except Exception as e:
+                _FAILED[k] = (time.time(), {"error": str(e)[:120]})
+            finally:
+                _RUN.discard(k)
+        threading.Thread(target=job, daemon=True).start()
+    if c:
+        return c[1]
+    return _FAILED[k][1] if k in _FAILED else {"error": "Coins match ho rahe hain (CoinGecko ki limit ki wajah se 1-2 min lagte hain). Thodi der baad dobara kholo."}
 
 
 def calendar():
@@ -124,9 +180,8 @@ def narr_coins(rows, top_n=10, per=6):
             except Exception:
                 pass
             out.append({"name": n["name"], "chg": n["chg"], "coins": cs[:per]})
-            time.sleep(2.2)
         return out
-    return _cached("narr_coins", 900, f)
+    return _bg("narr_coins", 900, f)
 
 
 def context(question=""):
@@ -159,7 +214,6 @@ def cap_map():
                     out.setdefault((c.get("symbol") or "").upper(), c.get("market_cap") or 0)
             except Exception:
                 pass
-            time.sleep(2.2)
         try:
             for c in json.loads(_get("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&category=meme-token&order=market_cap_desc&per_page=250&page=1", 15)):
                 memes.add((c.get("symbol") or "").upper())

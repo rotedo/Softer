@@ -169,13 +169,15 @@ def detail(nid, rows, fetch=None, now=None):
     what we would have caught if we had bought when the narrative came: % now and highest % since then (real 15m candles, cached 5 min)."""
     now = now or time.time()
     c = _DET.get(nid)
-    if c and now - c[0] < 300 and fetch is None:
+    if c and now - c[0] < 900 and fetch is None:
         return c[1]
     import news
     try:
         d = json.loads(news._get("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&category=%s&order=volume_desc&per_page=100&page=1" % nid, 12))
     except Exception as e:
-        return {"error": "CoinGecko: %s" % str(e)[:80]}
+        if c:
+            return c[1]  # old answer is better than an error
+        return {"error": ("CoinGecko ne abhi limit lagayi (HTTP 429), 1-2 min baad dobara tap karo" if "429" in str(e) else "CoinGecko: %s" % str(e)[:80])}
     have = {}
     for r in rows:
         have.setdefault(r["sym"].upper().lstrip("1000000").lstrip("1000"), r)
