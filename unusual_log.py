@@ -7,7 +7,7 @@ import store
 
 TABLES = ("narr_hist", "narr_events", "narr_members", "unusual_events")
 LINES = (20, 30, 40, 50)
-EVERY = 300
+EVERY = 60
 
 
 def _db():
@@ -70,7 +70,7 @@ def _loop():
                 if not u.get("warming") and u["rows"]:
                     snapshot(u["rows"])
                 n += 1
-                if n % 12 == 0:
+                if n % 60 == 0:
                     judge_events()
         except Exception:
             pass
