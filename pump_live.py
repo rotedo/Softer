@@ -115,6 +115,11 @@ def inbox_add(pair, px, trig, vx, m1, up, sensors, n=1, from_t=None):
                              "sensors": list(sensors), "max_pct": 0.0, "from": int(from_t or ts // STEP * STEP), "tick": False, "chance": None})
             del INBOX[500:]
             _isave()
+            try:
+                import unusual_log
+                unusual_log.signal("PUMP-%s%s" % (trig, "" if int(n) == 1 else "+"), pair, px, "vx %s, 1h %s%%" % (r1(vx), r1(m1)))
+            except Exception:
+                pass
             return i
     except Exception as e:
         logging.warning("inbox add failed: %s", e)

@@ -159,3 +159,56 @@ def coin_days(sym, days=60):
     """on which days this coin was a member of a hot narrative"""
     q = _db().execute("SELECT DISTINCT date(ts+19800,'unixepoch') d, nid FROM narr_members WHERE sym=? AND ts>? ORDER BY d DESC", (sym.upper(), int(time.time() - days * 86400))).fetchall()
     return [{"day": r["d"], "narrative": r["nid"]} for r in q]
+
+
+_DET = {}
+
+
+def detail(nid, rows, fetch=None, now=None):
+    """tap on a narrative: its CoinDCX member coins now (from the live board rows), when this narrative last turned hot (our saved event) and, for each member,
+    what we would have caught if we had bought when the narrative came: % now and highest % since then (real 15m candles, cached 5 min)."""
+    now = now or time.time()
+    c = _DET.get(nid)
+    if c and now - c[0] < 300 and fetch is None:
+        return c[1]
+    import news
+    try:
+        d = json.loads(news._get("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&category=%s&order=volume_desc&per_page=100&page=1" % nid, 12))
+    except Exception as e:
+        return {"error": "CoinGecko: %s" % str(e)[:80]}
+    have = {}
+    for r in rows:
+        have.setdefault(r["sym"].upper().lstrip("1000000").lstrip("1000"), r)
+    mem = [(have[(x.get("symbol") or "").upper()], x) for x in d if (x.get("symbol") or "").upper() in have]
+    ev = _db().execute("SELECT * FROM narr_events WHERE nid=? ORDER BY ts DESC LIMIT 1", (nid,)).fetchone()
+    entry = json.loads(ev["members"] or "{}") if ev else {}
+    ets = ev["ts"] if ev else None
+    if fetch is None:
+        import pump_research
+        fetch = pump_research.candles
+
+    def one(rx):
+        r, x = rx
+        o = {"sym": r["sym"], "px": r.get("px"), "c60": r.get("c60"), "c1440": r.get("c1440"), "vx": r.get("vx"), "q24": r.get("q24"), "mcap_rank": x.get("market_cap_rank")}
+        p0 = entry.get(r["sym"])
+        if p0 and r.get("px"):
+            o["entry_px"] = p0
+            o["now_pct"] = round((r["px"] / p0 - 1) * 100, 1)
+            try:
+                cs = [k for k in fetch("B-%s_USDT" % r["sym"], ets, int(now), 15) if k[0] >= ets - 900]
+                if cs:
+                    pk = max(cs, key=lambda k: k[2])
+                    o["max_pct"] = round((pk[2] / p0 - 1) * 100, 1)
+                    o["max_after_h"] = round((pk[0] - ets) / 3600, 1)
+            except Exception:
+                pass
+        return o
+    with ThreadPoolExecutor(4) as ex:
+        coins = list(ex.map(one, mem[:40]))
+    coins.sort(key=lambda o: -(o.get("max_pct") if o.get("max_pct") is not None else (o.get("c1440") or -999)))
+    out = {"id": nid, "available": len(coins), "entry_ts": ets, "entry_ago_h": round((now - ets) / 3600, 1) if ets else None,
+           "tracked": bool(ets), "coins": coins,
+           "note": None if ets else "Ye narrative abhi hot list mein track nahi hua (ya cold hai): entry se % nahi, sirf abhi ka move dikhega."}
+    if fetch is not None:
+        _DET[nid] = (now, out)
+    return out

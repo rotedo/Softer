@@ -5,7 +5,7 @@ Also: export / clear for every saved table (narrative history, narrative events,
 import json, threading, time
 import store
 
-TABLES = ("narr_hist", "narr_events", "narr_members", "unusual_events")
+TABLES = ("narr_hist", "narr_events", "narr_members", "unusual_events", "signal_events")
 LINES = (20, 30, 40, 50)
 EVERY = 60
 
@@ -19,6 +19,7 @@ def _db():
             d.execute("ALTER TABLE unusual_events ADD COLUMN " + col)
         except Exception:
             pass
+    d.execute("CREATE TABLE IF NOT EXISTS signal_events(id INTEGER PRIMARY KEY, kind TEXT, sym TEXT, ts INTEGER, px REAL, why TEXT, side TEXT, max_gain REAL, max_dd REAL, final INTEGER DEFAULT 0, start_h REAL, peak_h REAL)")
     d.execute("CREATE TABLE IF NOT EXISTS narr_events(id INTEGER PRIMARY KEY, nid TEXT, name TEXT, ts INTEGER, chg REAL, members TEXT, result TEXT, final INTEGER DEFAULT 0)")
     d.execute("CREATE TABLE IF NOT EXISTS narr_members(ts INTEGER, nid TEXT, sym TEXT, px REAL, c60 REAL)")
     return d
@@ -36,13 +37,13 @@ def snapshot(rows, now=None):
     d.commit()
 
 
-def judge_events(now=None, fetch=None):
+def _judge_table(table, now=None, fetch=None):
     now = now or time.time()
     if fetch is None:
         import pump_research
         fetch = pump_research.candles
     d = _db()
-    for e in d.execute("SELECT * FROM unusual_events WHERE final=0 AND ts<?", (int(now) - 86400,)).fetchall():
+    for e in d.execute("SELECT * FROM %s WHERE final=0 AND ts<?" % table, (int(now) - 86400,)).fetchall():
         try:
             c = [x for x in fetch("B-%s_USDT" % e["sym"], e["ts"], e["ts"] + 86400, 15) if x[0] >= e["ts"]]
             if not c or not e["px"]:
@@ -53,10 +54,31 @@ def judge_events(now=None, fetch=None):
             seg = [x for x in c if x[0] <= pk[0]]
             m = min(x[3] for x in seg)
             st = [x for x in seg if x[3] <= m * 1.005][-1]  # last candle at the base before the peak = start of the pump
-            d.execute("UPDATE unusual_events SET max_gain=?, max_dd=?, start_h=?, peak_h=?, final=1 WHERE id=?", (g, dd, round((st[0] - e["ts"]) / 3600, 1), round((pk[0] - e["ts"]) / 3600, 1), e["id"]))
+            d.execute("UPDATE %s SET max_gain=?, max_dd=?, start_h=?, peak_h=?, final=1 WHERE id=?" % table, (g, dd, round((st[0] - e["ts"]) / 3600, 1), round((pk[0] - e["ts"]) / 3600, 1), e["id"]))
             d.commit()
         except Exception:
             continue
+
+
+def judge_events(now=None, fetch=None):
+    _judge_table("unusual_events", now, fetch)
+    _judge_table("signal_events", now, fetch)
+
+
+def signal(kind, sym, px, why="", side="long", ts=None):
+    """every alert / signal the app sends (pump alerts, script alerts) is saved here and judged after 24h on real candles. Never raises."""
+    try:
+        import re as _re
+        sym = str(sym).upper()
+        sym = sym[2:] if sym.startswith("B-") else sym
+        sym = _re.sub(r"(USDT|/|-|_)", "", sym)
+        if not sym or not px:
+            return
+        d = _db()
+        d.execute("INSERT INTO signal_events(kind,sym,ts,px,why,side) VALUES(?,?,?,?,?,?)", (str(kind)[:40], sym, int(ts or time.time()), float(px), str(why)[:200], side))
+        d.commit()
+    except Exception:
+        pass
 
 
 def _loop():
@@ -141,6 +163,15 @@ def clear(name, before=None):
                     add["u%d" % w] = add.get("u%d" % w, 0) + 1
         _add("cleared_totals", add)
         cur = d.execute("DELETE FROM unusual_events WHERE final=1 AND ts<?", (cut,))
+    elif name == "signal_events":
+        add = {}
+        for r in d.execute("SELECT * FROM signal_events WHERE final=1 AND ts<?", (cut,)).fetchall():
+            add["sg"] = add.get("sg", 0) + 1
+            for w in LINES:
+                if (r["max_gain"] or 0) >= w:
+                    add["s%d" % w] = add.get("s%d" % w, 0) + 1
+        _add("cleared_totals", add)
+        cur = d.execute("DELETE FROM signal_events WHERE final=1 AND ts<?", (cut,))
     else:
         cur = d.execute("DELETE FROM %s WHERE ts<?" % name, (cut,))
     d.commit()
@@ -161,3 +192,23 @@ def summary(win=20.0):
     return {"win_line": win, "judged": n, "pumped": npump, "no_pump": n - npump, "pending": pend, "hit_rate": round(npump / n * 100, 1) if n else None,
             "median_start_h": sh[len(sh) // 2] if sh else None,
             "recent": [{"sym": r["sym"], "ts": r["ts"], "why": r["why"], "tag": r["tag"], "pumped": (r["max_gain"] or 0) >= win, "max_gain": r["max_gain"], "start_h": r["start_h"], "peak_h": r["peak_h"]} for r in rows[:30]]}
+
+
+def signal_stats(win=20.0):
+    d = _db()
+    t = totals()
+    rows = d.execute("SELECT * FROM signal_events WHERE final=1 ORDER BY ts DESC").fetchall()
+    pend = d.execute("SELECT COUNT(*) FROM signal_events WHERE final=0").fetchone()[0]
+    kinds = {}
+    for r in rows:
+        k = kinds.setdefault(r["kind"], {"n": 0, "hit": 0, "st": []})
+        k["n"] += 1
+        if (r["max_gain"] or 0) >= win:
+            k["hit"] += 1
+            if r["start_h"] is not None:
+                k["st"].append(r["start_h"])
+    out = [{"kind": k, "judged": v["n"], "pumped": v["hit"], "hit_rate": round(v["hit"] / v["n"] * 100, 1), "median_start_h": sorted(v["st"])[len(v["st"]) // 2] if v["st"] else None} for k, v in kinds.items()]
+    n = len(rows) + int(t.get("sg", 0))
+    hit = sum(v["hit"] for v in kinds.values()) + int(t.get("s%d" % int(win), 0))
+    return {"win_line": win, "judged": n, "pumped": hit, "hit_rate": round(hit / n * 100, 1) if n else None, "pending": pend, "by_kind": out,
+            "recent": [{"kind": r["kind"], "sym": r["sym"], "ts": r["ts"], "side": r["side"], "max_gain": r["max_gain"], "max_dd": r["max_dd"], "start_h": r["start_h"]} for r in rows[:30]]}

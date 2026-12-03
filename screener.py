@@ -300,6 +300,11 @@ def run_once():
                         note = _ai_note(al)
                         msg += ("\n" + note) if note else ""
                     al["sent"] = archive.tg_message(msg)["ok"]
+                    try:
+                        import unusual_log
+                        unusual_log.signal("SCRIPT:" + sc["name"], sym, al["price"], tf, al["side"])
+                    except Exception:
+                        pass
                     _push(al)
                     out.append(al)
                 except Exception as e:
