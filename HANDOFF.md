@@ -34,6 +34,12 @@ Dashboard, Market board, Money flow (tabs: Money in / out / Pump chance / Sudden
 - Settings > Saved data: Download (CSV, /api/export?name=) and Clear (POST /api/export/clear) for narr_hist, narr_events, narr_members, unusual_events. CLEAR DOES NOT RESET PIE/HIT-RATE: judged (final) events are first counted into kv `cleared_totals` (narrative classes per line 20/30/40/50; unusual judged + pumped per line), then deleted; unjudged events stay. narr_hist/narr_members just go. Claude cannot reach his EC2; he clears himself.
 - Idea he wants: compare pumped vs no-pump unusual catches (why text, up_lo, vx) to improve detectors.
 
+## Unusual page details (3 Dec)
+- Page shows 'Pakda gaya' time (unusual_time.py, by another chat): first time a coin was seen EARLY; kept in kv `unusual_seen`; after restart/gap it uses the first catch saved in unusual_events (<6h). Catch loop runs every 60 s on the server (unusual_log._loop), even if the app is closed.
+- EVERY push of Claude = server auto-pull + RESTART (~10 min). Batch changes into few pushes. In-memory state is lost on restart; keep important state in the database.
+- BUG TO FIX FIRST: tag EARLY is only 'up_lo <= 60%' (price vs 24h low). A coin that already pumped and fell back (e.g. BREV 3 Dec: pumped 0.0534 -> 0.0628 in 07:00-07:40, at 08:01 back to 0.0574, still shown EARLY with vol 54.9x) is wrongly EARLY. Fix: use the recent peak (e.g. 1h/4h high from 5m candles in market_live) and mark LATE if price is far below peak or the 1h move is mostly done. Judge result (24h later) already records start_h, so compare EARLY vs LATE tags there.
+- Shared repo: the owner also uploads files from other chats (he re-uploaded app.html once). ALWAYS `git pull --rebase origin main` first and merge conflicts by hand, never overwrite his files.
+
 ## Open ideas / known gaps
 1. Gate live alerts by volume spike + 20-candle breakout + RSI>70 and test with lab on 60 days.
 2. Narrative history has no backfill: pie is empty until events are 24h old.
