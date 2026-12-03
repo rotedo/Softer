@@ -1,6 +1,6 @@
 """Unusual coins: exact time a coin was FIRST caught as EARLY. Only this one thing, only EARLY coins.
 To change what it covers, edit ONLY_EARLY / GAP below. Wired in by 3 lines in app_tools.unusual_page (stamp) and app.html (shows r.first_ts).
-Already-seen coins: first time is back-filled from the saved unusual_log table; survives restart (kv 'unusual_seen')."""
+Already-seen coins: first time is back-filled from the saved unusual_events table (first catch, kept 6h); survives restart (kv 'unusual_seen')."""
 import time
 
 ONLY_EARLY = True      # False = stamp LATE coins too
@@ -21,12 +21,11 @@ def _first_seen(sym, now):
         e["last"] = now
         return e["first"]
     first, prev = now, now
-    try:
+    try:  # after a restart / long gap: the saved first catch (unusual_events, kept in the database) is the truth if it is recent
         import unusual_log
-        for (ts,) in unusual_log._db().execute("SELECT ts FROM unusual_log WHERE sym=? ORDER BY ts DESC LIMIT 2000", (sym,)).fetchall():
-            if prev - ts > GAP:
-                break
-            first, prev = ts, ts
+        r = unusual_log._db().execute("SELECT MAX(ts) FROM unusual_events WHERE sym=?", (sym,)).fetchone()[0]
+        if r and now - r < 6 * 3600:
+            first = r
     except Exception:
         pass
     _SEEN[sym] = {"first": first, "last": now}
