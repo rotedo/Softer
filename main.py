@@ -67,12 +67,6 @@ async def main():
     sink, state = c.Sink(db, whale_usd=float(os.environ.get("WHALE_USD", "50000")), flow_bps=float(os.environ.get("FLOW_BPS", "3"))), {"live": os.environ.get("LIVE", "0") == "1"}
     web.start_server(db, state, port)
     try:
-        import auth as _auth
-        if _auth.apply_reset_file(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'reset_password.txt')):
-            print('password reset from reset_password.txt - log in with it, then change it in Settings')
-    except Exception as e:
-        print('reset file:', e)
-    try:
         import unusual_log
         unusual_log.start()  # saves the Unusual coins list every 5 min (switch: kv unusual_log)
     except Exception as e:

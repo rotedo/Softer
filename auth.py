@@ -69,22 +69,3 @@ def valid(tok):
         return int(exp) > time.time() and hmac.compare_digest(sig, hmac.new(_secret(), exp.encode(), hashlib.sha256).hexdigest())
     except Exception:
         return False
-
-
-def apply_reset_file(path):
-    """Forgot the password and no terminal: the owner creates a file `reset_password.txt` in the GitHub repo (one line = a temporary password, 10+ characters).
-    On the next start the server sets it as the password ONCE (the same file content is never applied twice), then he logs in and changes it in Settings.
-    Returns True when a password was set."""
-    try:
-        pw = open(path, encoding="utf-8").read().strip()
-    except OSError:
-        return False
-    if len(pw) < 10:
-        return False
-    mark = hashlib.sha256(pw.encode()).hexdigest()
-    if store.kv_get("pw_reset_done") == mark:
-        return False
-    set_password(pw)
-    store.kv_set("pw_reset_done", mark)
-    _FAILS.clear()
-    return True
