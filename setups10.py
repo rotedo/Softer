@@ -1,10 +1,10 @@
 """Live scanner for the 10% target setups (LONG and SHORT) that lab30.py chose (lab_results/setups10.json). Runs on a timer set on the Lab results page.
-Candles: CoinDCX 5m, last 9 days, never stored. Only coins with 24h volume >= $1M. Only the last result is kept (kv setups10_last). The app only signals, never trades."""
+Candles: CoinDCX 5m, last 14 days (4h setups need 60+ candles), never stored. Only coins with 24h volume >= $1M. Only the last result is kept (kv setups10_last). The app only signals, never trades."""
 import json, os, threading, time
 import store, signals10 as S
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-N5 = 2600
+N5 = 4000
 EVERY = (0, 15, 30, 60)
 FRESH = 45 * 60000      # a signal candle older than this is not shown
 MAXMOVE = 0.01          # price already ran more than this past the entry -> not shown
@@ -144,7 +144,9 @@ def scan(pairs=None, now=None, pause=0.15):
             res["found"].sort(key=lambda f: (not f["proven"], -f["hist_test"], -f["vx"]))
             if res["found"]:
                 res["ai"] = ai_note(res["found"])
-                _announce(res["found"])
+                res["total"] = len(res["found"])
+                res["found"] = res["found"][:15]
+                _announce(res["found"][:5])  # never flood: best 5 only
         store.kv_set("setups10_last", json.dumps(res))
         return res
     finally:

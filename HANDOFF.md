@@ -41,3 +41,8 @@ t3.micro Sydney, Elastic IP 52.65.195.181 attached, credit mode Standard, termin
 5. AI keys in Settings (Gemini = Main chat, Groq = Backup, one more = Alert notes). FreeLLMAPI needs separate hosting: later. ONCHAIN.on default True in pump_config only adds on-chain notes to automatic alerts when an AI key exists; wallet-flow AI button works anyway.
 6. Narrative history has no backfill: pie empty until events are 24h old. Month-end: he sends the downloaded CSVs to analyse what really worked (pumped vs not: vx, up_lo, why, tag; narratives that moved).
 7. Older gaps: OI/liquidity filters silently off if Binance blocked; news.context ignores query; pump_download/pump_lab still Binance; TON/Helius keys unused; Etherscan transfers capped at 100; research_pumps chat tool waits up to 90 s.
+
+## 4 Dec afternoon (done and pushed)
+- lab30 (lab30.py, REAL data, 504 coins, 30 days) -> lab_results/pump30_1..4; lab31 (who warned first, 2 confirmations) -> pump31_first.md. Rerun: change lab30.trigger / lab31.trigger.
+- setups10.py: live 10% long/short scanner + AI + timer on Lab results page (setups from lab_results/setups10.json). Not verified on the live server yet. Backtest period was a falling market: random SHORT also made money, so 'pass' short setups are weak evidence.
+- Renko brick board was built and REMOVED (owner disliked it). Draw pad is bigger with a straight-line tool. Narratives fall back to last saved list when CoinGecko refuses (owner's exact error not seen: ask screenshot).
