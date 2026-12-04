@@ -281,7 +281,7 @@ def handle(method, path, headers, body, client_ip="?"):
                     return _r(400, {"error": "bad value"})
             return _r(200, setups10.state())
         if p == "/api/lab":
-            import os, re
+            pass  # os, re are imported at the top of this file
             d = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lab_results")
             f = _q(qs, "f", "")
             if f:
@@ -351,7 +351,7 @@ def handle(method, path, headers, body, client_ip="?"):
                     return _r(400, {"error": str(e)})
             return _r(200, dict(notify_tg.prefs(), status=notify_tg.status()))
         if p == "/api/ages":  # when each data source was last refreshed (unix seconds), for the "updated X ago" line on pages
-            import news, market_live
+            import market_live
             t = time.time()
             v = market_live.view()
             ages = {"board": (t - v["age_s"]) if v.get("age_s") is not None else None}
