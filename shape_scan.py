@@ -228,6 +228,30 @@ def transform(ag, typ, o):
     return c
 
 
+def renko_dirs(c, o):
+    """closes -> direction of every Renko brick: +1 bullish, -1 bearish"""
+    b = _atr(c, int(o.get("atr", 14))) if o.get("mode", "atr") == "atr" else c[0] * float(o.get("pct", 1)) / 100
+    out, L = [], c[0]
+    if b <= 0:
+        return out
+    for v in c:
+        while v - L >= b:
+            L += b
+            out.append(1)
+        while L - v >= b:
+            L -= b
+            out.append(-1)
+    return out
+
+
+def score_bricks(dirs, want):
+    """% of the user's bricks that equal the coin's newest bricks, same order"""
+    m = len(want)
+    if len(dirs) < m:
+        return 0.0
+    return 100.0 * sum(1 for a, b in zip(dirs[-m:], want) if a == b) / m
+
+
 def ema(a, p):
     k, e, out = 2.0 / (p + 1), a[0], []
     for v in a:
@@ -314,7 +338,12 @@ def scan_lab(rows, query, tf):
     if typ not in LAB_TYPES:
         typ = "candles"
     pat = query.get("pat")
-    if not (isinstance(pat, list) and len(pat) >= 8):
+    want = []
+    if typ == "renko" and isinstance(o.get("bricks"), list):
+        want = [1 if x > 0 else -1 for x in o["bricks"][:40] if x in (1, -1)]
+        if len(want) < 3:
+            raise ValueError("kam se kam 3 brick lagao")
+    if not want and not (isinstance(pat, list) and len(pat) >= 8):
         raise ValueError("draw the pattern first")
     inds = []
     for d in (o.get("ind") or [])[:6]:
@@ -342,16 +371,25 @@ def scan_lab(rows, query, tf):
                 continue
             if len(ag) < 30:
                 continue
-            ser = transform(ag, typ, o)
-            if len(ser) < 12:
-                continue
-            sc, L = score_lab(ser, pat, inds)
+            if want:
+                dirs = renko_dirs([x[4] for x in ag], o)
+                sc, L = score_bricks(dirs, want), len(want) + 1
+                ser = [0]
+                for d in dirs:
+                    ser.append(ser[-1] + d)
+                if len(dirs) < len(want):
+                    continue
+            else:
+                ser = transform(ag, typ, o)
+                if len(ser) < 12:
+                    continue
+                sc, L = score_lab(ser, pat, inds)
             if L and (best is None or sc > best[0]):
                 best = (sc, L, int(t), ag, ser)
         if best and best[0] >= minscore:
             sc, L, t, ag, ser = best
             out.append({"sym": r["sym"], "pair": pair, "score": round(sc), "tf": t, "q24": r["q24"], "px": r["px"], "c60": r.get("c60"), "vx": r.get("vx"), "up_lo": r.get("up_lo"), "mini": _mini(ag, ser, typ, inds, L)})
-    out.sort(key=lambda z: -z["score"])
+    out.sort(key=lambda z: (-z["score"], -z["q24"]))
     out = out[:25]
     with ThreadPoolExecutor(8) as ex:
         for x, d in zip(out, ex.map(lambda z: DEPTH(z["pair"]), out)):
