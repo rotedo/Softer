@@ -9,6 +9,7 @@ FEEDS = {"CoinDesk": "https://www.coindesk.com/arc/outboundfeeds/rss/", "Cointel
 KEYS = ("fed", "cpi", "nfp", "etf", "hack", "sec ", "binance", "rate", "liquidat", "fomc", "inflation", "ban", "lawsuit", "exploit")
 _CACHE = {}
 _FAILED = {}
+_SAVED = {"t": 0}
 
 
 _CG = {"last": 0.0, "lock": threading.Lock()}
@@ -151,7 +152,20 @@ def narratives():
         except Exception:
             pass
         return out[:40]
-    return _cached("narr", 600, f)
+    r = _cached("narr", 600, f)
+    try:
+        import store
+        if isinstance(r, list) and r:
+            if _CACHE["narr"][0] != _SAVED["t"]:
+                _SAVED["t"] = _CACHE["narr"][0]
+                store.kv_set("narr_last", {"ts": int(_SAVED["t"]), "rows": r})
+        else:  # CoinGecko refused (often right after a restart): show the last good list with its time
+            old = store.kv_get("narr_last", None)
+            if old and old.get("rows"):
+                return [dict(x, saved_ts=old["ts"]) for x in old["rows"]]
+    except Exception:
+        pass
+    return r
 
 
 def narr_coins(rows, top_n=10, per=6):

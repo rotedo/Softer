@@ -29,6 +29,3 @@ rs = S.rsi_series([1 + i * .01 for i in range(40)]); assert rs[-1] > 95
 try: S.scan(rows, {}, 15, 24, "live"); assert 0
 except ValueError: pass
 print("shape_scan: ALL TESTS PASSED (fake data only)")
-br = S.scan(rows, {"pat": [], "opts": {"type": "renko", "mode": "pct", "pct": 1, "bricks": [1, 1, 1, 1], "minscore": 90}}, 5)
-assert [x["sym"] for x in br["rows"]] == ["RAMP"], br["rows"]
-print("bricks OK")

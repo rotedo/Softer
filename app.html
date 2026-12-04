@@ -301,10 +301,10 @@ function flow(){
  go();TIMER=setInterval(go,45000)}
 
 /* ---------------- Draw & scan (pattern screener: chart type + indicators + several timeframes) ---------------- */
-const SC={bk:[],bc:1,auto:true,cp:[],tfs:[15],type:'candles',atr:14,mode:'atr',pct:1,lines:3,krev:1,minvol:5,minscore:55,ind:[],act:'pat',pts:{}};
+const SC={line:false,cp:[],tfs:[15],type:'candles',atr:14,mode:'atr',pct:1,lines:3,krev:1,minvol:5,minscore:55,ind:[],act:'pat',pts:{}};
 function scan(){
  const TYPES=[['candles','Candles'],['line','Line'],['area','Area'],['ha','Heikin Ashi'],['renko','Renko'],['kagi','Kagi'],['lb','Line Break']],TFS=[[5,'5m'],[15,'15m'],[30,'30m'],[60,'1h'],[240,'4h'],[1440,'1d']],tfl=m=>m>=1440&&m%1440==0?m/1440+'d':m>=60&&m%60==0?m/60+'h':m+'m',allTf=()=>TFS.concat(SC.tfs.filter(t=>!TFS.some(x=>x[0]==t)).map(t=>[t,tfl(t)]));
- const W=640,Hh=260,N=48,nm=()=>TYPES.find(x=>x[0]==SC.type)[1];
+ const W=640,Hh=640,N=48,nm=()=>TYPES.find(x=>x[0]==SC.type)[1];
  const ema=(a,p)=>{const k=2/(p+1);let e=a[0];return a.map(v=>e=v*k+e*(1-k))},sma=(a,p)=>a.map((_,i)=>{const s=a.slice(Math.max(0,i-p+1),i+1);return s.reduce((x,y)=>x+y,0)/s.length});
  const inp=(k,w,st)=>`<input data-k="${k}" type="number" ${st||''} value="${SC[k]}" style="width:${w||80}px">`;
  const extra=()=>SC.type=='renko'?`<div class="row" style="margin-top:8px"><select data-s="mode" style="width:auto"><option value="atr" ${SC.mode=='atr'?'selected':''}>ATR bricks</option><option value="pct" ${SC.mode=='pct'?'selected':''}>Traditional (%)</option></select><small>ATR length</small>${inp('atr',70)}<small>brick %</small>${inp('pct',70,'step=".1"')}</div>`:SC.type=='kagi'?`<div class="row" style="margin-top:8px"><small>ATR length</small>${inp('atr',70)}<small>reversal x</small>${inp('krev',70,'step=".1"')}</div>`:SC.type=='lb'?`<div class="row" style="margin-top:8px"><small>Lines</small>${inp('lines',70)}</div>`:'';
@@ -314,53 +314,32 @@ function scan(){
   <div class="row" style="margin-top:10px"><small>Any interval</small><input id="ctn" type="number" min="1" value="45" style="width:70px"><select id="ctu" style="width:auto"><option value="1">minutes</option><option value="60">hours</option><option value="1440">days</option></select><button class="b" id="cta">Add</button></div><small id="ctm"></small></div>
   <div class="card"><h3>Chart type</h3><select data-s="type">${TYPES.map(t=>`<option value="${t[0]}" ${SC.type==t[0]?'selected':''}>${t[1]}</option>`).join('')}</select><div id="sx">${extra()}</div>
   <div class="row" style="margin-top:12px"><select id="sit" style="width:auto"><option>EMA</option><option>SMA</option></select><input id="sip" type="number" value="9" min="2" max="200" style="width:80px"><button class="b" id="sia">Add indicator</button></div></div>
-  <div class="card" id="bkc"></div><div class="card" id="drc"><h3>Draw</h3><small>Press a button, then draw on the canvas. Press an indicator again to remove it.</small><div class="row" id="stl" style="margin:10px 0">${tools()}</div>
-  <canvas class="pad" id="spad" width="${W}" height="${Hh}"></canvas><div class="row" style="margin-top:10px"><button class="b" id="scl">Clear</button><button class="b" id="sdm">Example pattern</button></div></div>
+  <div class="card"><h3>Draw</h3><small>Press a button, then draw on the canvas. Press an indicator again to remove it.</small><div class="row" id="stl" style="margin:10px 0">${tools()}</div>
+  <div class="seg" style="margin:0 0 4px"><button id="sfh" class="${SC.line?'':'on'}">Haath se</button><button id="sfl" class="${SC.line?'on':''}">Seedhi line</button></div><small>Seedhi line: tap karo, point lagega; agla tap karo, dono seedhi line se jud jayenge.</small><canvas class="pad" id="spad" width="${W}" height="${Hh}" style="height:360px"></canvas><div class="row" style="margin-top:10px"><button class="b" id="sun">Aakhri point hatao</button><button class="b" id="scl">Clear</button><button class="b" id="sdm">Example pattern</button></div></div>
   <div class="card"><h3>Filters</h3><div class="row"><small>Min volume 24h</small>${inp('minvol',80)}<small>M$</small><small>Min match</small>${inp('minscore',70)}<small>%</small></div><button class="b p" id="sgo" style="width:100%;margin-top:12px">Scan now</button></div><div id="sres"></div>
   <div class="card"><h3>Candle patterns</h3><small>Classic candlestick patterns and indicator signals on the newest closed candle, on the interval(s) chosen above. Tap a pattern to read what it means and to select it (none selected = all). Lab result on 160 pumped coins: patterns alone give no edge, volume spike / breakout / RSI above 70 are the ones that appear most before big moves.</small>
   <div class="seg" id="cpl" style="flex-wrap:wrap;margin-top:10px"></div><div id="cpd" style="margin:8px 0;font-size:13px"></div>
   <button class="b p" id="cpg" style="width:100%">Scan candle patterns</button></div><div id="cres"></div>`);
  const cv=$('#spad'),g=cv.getContext('2d');
- /* Renko bricks: tap boxes to place bullish / bearish bricks, one brick per column */
- const BC=16;
- const layout=()=>{let y=0;const r=SC.bk.map((b,i)=>{if(i)y+=b.d;return y});if(!r.length)return;const lo=Math.min(...r),hi=Math.max(...r),n=Math.max(12,hi-lo+1),off=Math.floor((n-(hi-lo+1))/2)-lo;SC.bk.forEach((b,i)=>{b.x=i;b.y=r[i]+off});return n};
- const rowsN=()=>Math.max(12,...SC.bk.map(b=>b.y+1));
- const bkPaint=()=>{const c=$('#bkp');if(!c)return;const R=rowsN(),s=40;c.width=BC*s;c.height=R*s;const x=c.getContext('2d');x.strokeStyle='#CFE3F1';x.lineWidth=1;
-  for(let i=0;i<=BC;i++){x.beginPath();x.moveTo(i*s,0);x.lineTo(i*s,R*s);x.stroke()}for(let i=0;i<=R;i++){x.beginPath();x.moveTo(0,i*s);x.lineTo(BC*s,i*s);x.stroke()}
-  SC.bk.forEach(b=>{x.fillStyle=b.d>0?'#0E9F6E':'#D64545';x.fillRect(b.x*s+2,(R-1-b.y)*s+2,s-4,s-4)});
-  $('#bkn').textContent=SC.bk.length+' brick: '+SC.bk.filter(b=>b.d>0).length+' bullish, '+SC.bk.filter(b=>b.d<0).length+' bearish'};
- const bkTap=(cx,cy)=>{const i=SC.bk.findIndex(b=>b.x==cx);
-  if(SC.bc==0){if(i>=0)SC.bk.splice(i,1)}
-  else if(SC.auto){if(i>=0)SC.bk[i].d=SC.bc;else if(SC.bk.length<BC)SC.bk.push({x:SC.bk.length,y:0,d:SC.bc})}
-  else{if(i>=0)SC.bk.splice(i,1);SC.bk.push({x:cx,y:cy,d:SC.bc});SC.bk.sort((a,b)=>a.x-b.x)}
-  if(SC.auto)layout();bkPaint()};
- const bkUI=()=>{const on=SC.type=='renko';$('#bkc').style.display=on?'':'none';$('#drc').style.display=on?'none':'';if(!on)return;
-  const t=(v,n,c)=>`<button class="b" data-bc="${v}" style="flex:1;${SC.bc==v?'background:'+c+';color:#fff;border-color:'+c:''}">${n}</button>`;
-  $('#bkc').innerHTML=`<h3>Renko bricks</h3><small>Brick chuno, phir box par tap karo. Baayein purana, daayein sabse naya brick.</small>
-  <div class="row" style="margin:10px 0">${t(1,'Bullish','#0E9F6E')}${t(-1,'Bearish','#D64545')}${t(0,'Mitao','#556572')}</div>
-  <label class="row" style="margin-bottom:8px"><input type="checkbox" id="bka" ${SC.auto?'checked':''} style="width:auto"><small>Renko angle (brick apne aap sahi jagah jude)</small></label>
-  <canvas id="bkp" style="width:100%;display:block;background:#fff;border:1px solid var(--line);border-radius:10px;touch-action:manipulation"></canvas>
-  <div class="row" style="margin-top:10px"><button class="b" id="bku">Aakhri hatao</button><button class="b" id="bkx">Sab saaf</button><small id="bkn" class="grow"></small></div>`;
-  document.querySelectorAll('[data-bc]').forEach(b=>b.onclick=()=>{SC.bc=+b.dataset.bc;bkUI()});
-  $('#bka').onchange=e=>{SC.auto=e.target.checked;if(SC.auto)layout();bkPaint()};
-  $('#bkp').onclick=e=>{const c=e.currentTarget,r=c.getBoundingClientRect(),R=rowsN();bkTap(Math.min(BC-1,Math.max(0,Math.floor((e.clientX-r.left)/r.width*BC))),Math.min(R-1,Math.max(0,R-1-Math.floor((e.clientY-r.top)/r.height*R))))};
-  $('#bku').onclick=()=>{SC.bk.pop();if(SC.auto)layout();bkPaint()};$('#bkx').onclick=()=>{SC.bk=[];$('#sres').innerHTML='';bkPaint()};
-  bkPaint()};
  const col=id=>id=='pat'?'#1B1F23':'#B7791F';
  const paint=()=>{g.clearRect(0,0,W,Hh);g.strokeStyle='#CFE3F1';g.lineWidth=1;for(let i=1;i<4;i++){g.beginPath();g.moveTo(0,i*Hh/4);g.lineTo(W,i*Hh/4);g.stroke()}for(let i=1;i<6;i++){g.beginPath();g.moveTo(i*W/6,0);g.lineTo(i*W/6,Hh);g.stroke()}
   let any=0;for(const id in SC.pts){const p=SC.pts[id];if(!p||p.length<2)continue;any=1;g.strokeStyle=col(id);g.lineWidth=id=='pat'?4:3;g.lineJoin=g.lineCap='round';g.setLineDash(id=='pat'?[]:[10,7]);g.beginPath();p.forEach((q,i)=>i?g.lineTo(q[0]*W,(1-q[1])*Hh):g.moveTo(q[0]*W,(1-q[1])*Hh));g.stroke()}g.setLineDash([]);
+  for(const id in SC.pts){const p=SC.pts[id];if(p&&p.length&&p.straight){any=1;g.fillStyle=col(id);p.forEach(q=>{g.beginPath();g.arc(q[0]*W,(1-q[1])*Hh,9,0,7);g.fill()})}}
   if(!any){g.fillStyle='#556572';g.font='22px system-ui';g.textAlign='center';g.fillText('Pick a button above, then draw here',W/2,Hh/2)}};
  paint();let down=false;const pos=e=>{const r=cv.getBoundingClientRect();return[Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),Math.min(1,Math.max(0,1-(e.clientY-r.top)/r.height))]};
- cv.onpointerdown=e=>{down=true;cv.setPointerCapture(e.pointerId);SC.pts[SC.act]=[pos(e)];paint()};cv.onpointermove=e=>{if(down){SC.pts[SC.act].push(pos(e));paint()}};cv.onpointerup=cv.onpointercancel=()=>{down=false};
+ let cur=null;const put=e=>{const p=SC.pts[SC.act],q=pos(e),i=p.indexOf(cur);if(i>=0)p.splice(i,1);cur=q;p.push(q);p.sort((a,b)=>a[0]-b[0]);paint()};
+ cv.onpointerdown=e=>{down=true;cv.setPointerCapture(e.pointerId);if(SC.line){if(!SC.pts[SC.act]||!SC.pts[SC.act].straight){SC.pts[SC.act]=[];SC.pts[SC.act].straight=true}cur=null;put(e)}else{SC.pts[SC.act]=[pos(e)];paint()}};cv.onpointermove=e=>{if(down){if(SC.line)put(e);else{SC.pts[SC.act].push(pos(e));paint()}}};cv.onpointerup=cv.onpointercancel=()=>{down=false;cur=null};
+ const mode=v=>{SC.line=v;$('#sfl').className=v?'on':'';$('#sfh').className=v?'':'on'};$('#sfl').onclick=()=>mode(true);$('#sfh').onclick=()=>mode(false);
+ $('#sun').onclick=()=>{const p=SC.pts[SC.act];if(p){p.pop();if(!p.length)delete SC.pts[SC.act];paint()}};
  const tl=()=>{$('#stl').innerHTML=tools();document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>{const id=b.dataset.tool;if(id!='pat'&&SC.act==id){SC.ind=SC.ind.filter(d=>d.t+d.p!=id);delete SC.pts[id];SC.act='pat'}else SC.act=id;tl();paint()})};tl();
 const tfr=()=>{$('#stf').innerHTML=allTf().map(t=>`<button data-tf="${t[0]}" class="${SC.tfs.includes(t[0])?'on':''}">${t[1]}</button>`).join('');document.querySelectorAll('#stf [data-tf]').forEach(b=>b.onclick=()=>{const t=+b.dataset.tf,i=SC.tfs.indexOf(t);if(i>=0){if(SC.tfs.length>1)SC.tfs.splice(i,1)}else if(SC.tfs.length<4)SC.tfs.push(t);else $('#ctm').textContent='Max 4 intervals at once.';tfr()})};tfr();
  $('#cta').onclick=()=>{const m=Math.round((+$('#ctn').value||0)*(+$('#ctu').value));if(!(m>=5&&m<=10080&&m%5==0)){$('#ctm').textContent='Use 5 minutes up to 7 days, in steps of 5 minutes (example: 45 min, 3 hours, 2 days).';return}$('#ctm').textContent='';if(!SC.tfs.includes(m)){if(SC.tfs.length>=4){$('#ctm').textContent='Max 4 intervals at once, tap one to remove it.';return}SC.tfs.push(m)}tfr()};
- const bind=()=>{document.querySelectorAll('[data-k]').forEach(i=>i.onchange=()=>{SC[i.dataset.k]=+i.value||SC[i.dataset.k]});document.querySelectorAll('[data-s]').forEach(s=>s.onchange=()=>{SC[s.dataset.s]=s.value;if(s.dataset.s=='type'){$('#sx').innerHTML=extra();tl();bind();bkUI()}})};bind();bkUI();
+ const bind=()=>{document.querySelectorAll('[data-k]').forEach(i=>i.onchange=()=>{SC[i.dataset.k]=+i.value||SC[i.dataset.k]});document.querySelectorAll('[data-s]').forEach(s=>s.onchange=()=>{SC[s.dataset.s]=s.value;if(s.dataset.s=='type'){$('#sx').innerHTML=extra();tl();bind()}})};bind();
  $('#sia').onclick=()=>{const t=$('#sit').value,p=Math.max(2,Math.min(200,+$('#sip').value||9));if(!SC.ind.some(d=>d.t==t&&d.p==p))SC.ind.push({t,p});SC.act=t+p;tl();paint()};
  $('#scl').onclick=()=>{SC.pts={};SC.ind=[];SC.act='pat';tl();paint();$('#sres').innerHTML=''};
  $('#sdm').onclick=()=>{const p=[];for(let i=0;i<90;i++){const x=i/89;const y=x<.35?.15+.5*(x/.35):x<.82?.65-.1*(.5-.5*Math.cos((x-.35)/.47*Math.PI*7)):.65-(x-.82)/.18*.5;p.push([.05+x*.9,1-Math.min(.92,Math.max(.06,y))])}
   SC.pts={pat:p};SC.ind=[{t:'EMA',p:9}];const e=ema(p.map(q=>q[1]),9);SC.pts.EMA9=p.map((q,i)=>[q[0],e[i]]);SC.act='pat';tl();paint()};
- const curve=id=>{const p=(SC.pts[id]||[]).slice().sort((a,b)=>a[0]-b[0]);if(p.length<4)return null;const o=[];for(let i=0;i<N;i++){const x=p[0][0]+(p[p.length-1][0]-p[0][0])*i/(N-1);let a=p[0],b=p[p.length-1];for(const q of p){if(q[0]<=x)a=q;if(q[0]>=x){b=q;break}}o.push(b[0]==a[0]?a[1]:a[1]+(b[1]-a[1])*(x-a[0])/(b[0]-a[0]))}return o};
+ const curve=id=>{const p=(SC.pts[id]||[]).slice().sort((a,b)=>a[0]-b[0]);if(p.length<2||p[p.length-1][0]-p[0][0]<.1)return null;const o=[];for(let i=0;i<N;i++){const x=p[0][0]+(p[p.length-1][0]-p[0][0])*i/(N-1);let a=p[0],b=p[p.length-1];for(const q of p){if(q[0]<=x)a=q;if(q[0]>=x){b=q;break}}o.push(b[0]==a[0]?a[1]:a[1]+(b[1]-a[1])*(x-a[0])/(b[0]-a[0]))}return o};
  const mini=(c,m)=>{const d=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;c.width=w*d;c.height=h*d;const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);const inds=Object.values(m.inds||{}),oh=m.ohlc;
   const all=[].concat(m.line,...inds,...(oh?oh.map(r=>[r[1],r[2]]):[])).flat(),lo=Math.min(...all),hi=Math.max(...all),Y=v=>h-6-(v-lo)/(hi-lo||1)*(h-12),n=oh?oh.length:m.line.length,X=i=>5+i*(w-10)/(n-1||1);
   if(oh){const bw=Math.max(2,(w-10)/n*.65);oh.forEach((k,i)=>{const u=k[3]>=k[0];x.strokeStyle=x.fillStyle=u?'#0E9F6E':'#D64545';x.lineWidth=1;x.beginPath();x.moveTo(X(i),Y(k[1]));x.lineTo(X(i),Y(k[2]));x.stroke();x.fillRect(X(i)-bw/2,Y(Math.max(k[0],k[3])),bw,Math.max(1,Math.abs(Y(k[0])-Y(k[3]))))})}
@@ -374,9 +353,9 @@ const tfr=()=>{$('#stf').innerHTML=allTf().map(t=>`<button data-tf="${t[0]}" cla
    $('#cres').innerHTML=`<p class="h">${r.total} signals (of ${r.scanned} coins)${r.total>r.rows.length?', showing '+r.rows.length:''}</p>`+(r.rows.map((x,i)=>`<div class="card"><div class="row"><div class="grow"><b style="font-size:16px">${esc(x.sym)}/USDT</b><br><small>${tfl(x.tf)} \u00b7 ${pc(x.c60)} 1h \u00b7 vol ${money(x.q24)}</small></div></div><div style="margin:6px 0">${x.pats.map(n=>`<span class="chip">${esc(n.replace(/_/g,' '))}</span>`).join(' ')}</div><canvas class="cm" data-i="${i}" style="width:100%;height:100px;display:block;margin:8px 0;background:#fff;border:1px solid var(--line);border-radius:10px"></canvas></div>`).join('')||'<div class="card">No coin shows these patterns right now.</div>');
    document.querySelectorAll('canvas.cm').forEach(c=>mini(c,r.rows[+c.dataset.i].mini))
   }catch(e){$('#cres').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}};
- $('#sgo').onclick=async()=>{const rk=SC.type=='renko';if(rk&&SC.bk.length<3){$('#sres').innerHTML='<div class="card bad">Kam se kam 3 brick lagao.</div>';return}const pat=rk?[]:curve('pat');if(!pat){$('#sres').innerHTML='<div class="card bad">Press the Pattern button and draw a pattern first (or tap Example pattern).</div>';return}
+ $('#sgo').onclick=async()=>{const pat=curve('pat');if(!pat){$('#sres').innerHTML='<div class="card bad">Press the Pattern button and draw a pattern first (or tap Example pattern).</div>';return}
   const ly={pat,opts:{type:SC.type,atr:SC.atr,mode:SC.mode,pct:SC.pct,lines:SC.lines,krev:SC.krev,minvol:SC.minvol,minscore:SC.minscore,ind:[]}};
-  if(rk)ly.opts.bricks=SC.bk.map(b=>b.d);else SC.ind.forEach(d=>{const c=curve(d.t+d.p);if(c){ly[d.t+d.p]=c;ly.opts.ind.push(d)}});
+  SC.ind.forEach(d=>{const c=curve(d.t+d.p);if(c){ly[d.t+d.p]=c;ly.opts.ind.push(d)}});
   $('#sres').innerHTML='<div class="card">'+loadBox('Matching your drawing with every coin')+'</div>';
   try{const r=await post('/api/scan',{layers:ly,tf:SC.tfs,n:N,mode:'live'});
    $('#sres').innerHTML=`<p class="h">${r.rows.length} coins match (of ${r.scanned} scanned)</p>`+(r.rows.map((x,i)=>`<div class="card" style="animation:up .35s ${i*.04}s both"><div class="row"><div class="grow"><b style="font-size:16px">${esc(x.sym)}/USDT</b><br><small>${tfl(x.tf)} \u00b7 ${nm()} \u00b7 ${pc(x.c60)} 1h</small></div><div style="text-align:right"><b class="${x.score>=75?'up':'wr'}" style="font-size:20px">${x.score}%</b><br><small>match</small></div></div><canvas class="lm" data-i="${i}"></canvas>
@@ -520,10 +499,10 @@ async function pSet(){
 async function narr(){
  setMain('<div class="seg"><button class="on">Hot</button><button>Cold</button></div>'+skRows(5));
  try{const d=await api('/api/narratives');
-  if(!Array.isArray(d)){setMain('<div class="card"><b class="wr">Narratives not available</b><br><small>'+esc(d.error||'CoinGecko did not answer. Try again in a minute.')+'</small></div>');return}
+  if(!Array.isArray(d)){setMain('<div class="card"><b class="wr">Narratives not available</b><br><small>'+esc(d.error||'CoinGecko did not answer. Try again in a minute.')+'</small><br><small>2 minute me apne aap dobara try hoga.</small></div>');TIMER=setTimeout(()=>{if(TAB=='narr')narr()},120000);return}
   const draw=()=>{const L=d.slice().sort((a,b)=>NSORT=='hot'?b.chg-a.chg:a.chg-b.chg).slice(0,15),mx=Math.max(1,...L.map(x=>Math.abs(x.chg)));
    setMain(`<div class="seg"><button data-s="hot" class="${NSORT=='hot'?'on':''}">Hot</button><button data-s="cold" class="${NSORT=='cold'?'on':''}">Cold</button></div>
-   <div class="card"><h3>Top narratives · 24h market cap change</h3>${L.map((x,i)=>{const up=x.chg>=0;return `<div class="nr" data-nid="${esc(x.id||'')}" style="animation-delay:${i*.04}s"><div class="row"><b class="grow">${esc(x.name)}</b><span class="pct ${up?'up':'dn'}">${up?'+':''}${x.chg.toFixed(1)}%</span></div><small>Cap $${fmt(x.mcap)}${x.vol?' · Vol $'+fmt(x.vol):''}${x.top.length?' · '+x.top.map(t=>esc(t.replace(/-/g,' '))).join(', '):''}</small><div class="bar"><i style="width:${Math.abs(x.chg)/mx*100}%;background:${up?'var(--up)':'var(--dn)'};animation-delay:${i*.04+.1}s"></i></div></div>`}).join('')}</div><small>Source: CoinGecko categories. A narrative is a group of coins (AI, memes, RWA...).</small>`);
+   ${d[0]&&d[0].saved_ts?'<div class="card"><small class="wr">CoinGecko abhi jawab nahi de raha. Purana data: <b>'+ftx(d[0].saved_ts)+'</b> ('+ago(d[0].saved_ts)+' pehle)</small></div>':''}<div class="card"><h3>Top narratives · 24h market cap change</h3>${L.map((x,i)=>{const up=x.chg>=0;return `<div class="nr" data-nid="${esc(x.id||'')}" style="animation-delay:${i*.04}s"><div class="row"><b class="grow">${esc(x.name)}</b><span class="pct ${up?'up':'dn'}">${up?'+':''}${x.chg.toFixed(1)}%</span></div><small>Cap $${fmt(x.mcap)}${x.vol?' · Vol $'+fmt(x.vol):''}${x.top.length?' · '+x.top.map(t=>esc(t.replace(/-/g,' '))).join(', '):''}</small><div class="bar"><i style="width:${Math.abs(x.chg)/mx*100}%;background:${up?'var(--up)':'var(--dn)'};animation-delay:${i*.04+.1}s"></i></div></div>`}).join('')}</div><small>Source: CoinGecko categories. A narrative is a group of coins (AI, memes, RWA...).</small>`);
    document.querySelectorAll('.nr[data-nid]').forEach(e=>e.onclick=async()=>{let h=e.querySelector('.nh');if(h){h.remove();return}h=document.createElement('div');h.className='nh';h.style.cssText='display:block;margin-top:8px';h.innerHTML='<small>load ho raha hai...</small>';e.appendChild(h);
     try{const [r,dt]=await Promise.all([api('/api/narr/history?id='+encodeURIComponent(e.dataset.nid)+'&days=30'),api('/api/narr/detail?id='+encodeURIComponent(e.dataset.nid))]);const dd={};r.forEach(p=>{const k=new Date(p.t*1000+19800000).toISOString().slice(5,10);dd[k]=p});
      const hist=Object.keys(dd).length?Object.entries(dd).slice(-10).map(([k,p])=>k+': '+(p.chg>=0?'+':'')+p.chg.toFixed(1)+'%').join(' &middot; '):'history abhi bani nahi (aaj se shuru)';
