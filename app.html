@@ -361,12 +361,34 @@ const tfr=()=>{$('#stf').innerHTML=allTf().map(t=>`<button data-tf="${t[0]}" cla
   }catch(e){$('#sres').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}}}
 
 /* ---------------- Lab results ---------------- */
+function mdh(t){const o=[],L=t.split('\n');let i=0,u=false;const b=x=>esc(x),end=()=>{if(u){o.push('</ul>');u=false}};
+ while(i<L.length){const l=L[i];
+  if(l.startsWith('|')){end();const r=[];while(i<L.length&&L[i].startsWith('|')){if(!/^\|[-| ]+\|$/.test(L[i]))r.push(L[i].slice(1,-1).split('|'));i++}
+   o.push('<div style="overflow-x:auto;margin:8px 0"><table style="border-collapse:collapse;font-size:12.5px;white-space:nowrap">'+r.map((c,k)=>'<tr>'+c.map(x=>'<'+(k?'td':'th')+' style="border:1px solid var(--line);padding:5px 8px;text-align:left">'+b(x.trim())+'</'+(k?'td':'th')+'>').join('')+'</tr>').join('')+'</table></div>');continue}
+  const h=l.match(/^(#{1,3}) (.*)/);
+  if(h){end();o.push('<h3 style="margin:16px 0 6px">'+b(h[2])+'</h3>')}
+  else if(l.startsWith('- ')){if(!u){o.push('<ul style="margin:4px 0;padding-left:18px">');u=true}o.push('<li style="margin:4px 0;font-size:13.5px">'+b(l.slice(2))+'</li>')}
+  else{end();if(l.trim())o.push('<div style="margin:4px 0;font-size:13.5px">'+b(l.trim())+'</div>')}
+  i++}
+ end();return o.join('')}
+function s10Paint(d){const e=$('#s10');if(!e)return;const l=d.last,px=v=>+v.toPrecision(6);
+ e.innerHTML=`<div class="card"><h3>10% target setup (Long / Short)</h3><small>SL 2-4%, target 10%, 10x tak. Setups 30 din ke backtest se chune gaye. Guarantee nahi.</small>
+ <div class="row" style="align-items:center;margin-top:8px"><small class="grow">Auto check timer</small><select id="s10e" style="width:130px">${[0,15,30,60].map(v=>`<option value="${v}" ${v==d.every?'selected':''}>${v?v+' min':'Band'}</option>`).join('')}</select></div>
+ <button class="b p" id="s10go" style="width:100%" ${d.run.running?'disabled':''}>${d.run.running?'Check ho raha hai '+d.run.done+'/'+d.run.total:'Abhi saare coins check karo'}</button>
+ <small>${d.setups?'':'Backtest result abhi nahi aaya. '}${l?'Aakhri check: <b>'+ftx(l.ts)+'</b> ('+ago(l.ts)+' pehle), '+l.coins+' coins':'Abhi tak check nahi hua'}${l&&l.note?'<br>'+esc(l.note):''}</small></div>`
+ +(l?(l.found.map(f=>`<div class="card"><div class="row"><b class="grow">${esc(f.sym)}USDT <span class="${f.side=='LONG'?'up':'dn'}">${f.side=='LONG'?'BUY / LONG':'SELL / SHORT'}</span></b><span class="pill">${f.proven?'test pass':'TEST FAIL'}</span></div>
+ <div style="font-size:14px;margin-top:6px">Entry <b>${px(f.entry)}</b> (abhi ${px(f.now)})<br>Stop loss <b>${px(f.sl)}</b> (${f.sl_pct}%)<br>Target <b>${px(f.tp)}</b> (10%)${f.trail?'<br>+5% ke baad stop 3% peeche':''}</div>
+ <small>${esc(f.setup)}, volume ${f.vx}x. 30 din me ${f.hist_n} trade, target ${f.hist_tp}% baar, naye 10 din Rs ${f.hist_test}/trade (Rs400, 10x). Signal ${ftx(f.ts)} (${ago(f.ts)} pehle)</small></div>`).join('')||'<div class="card"><small>Is waqt kisi coin me setup nahi. Zabardasti trade mat lo.</small></div>')
+ +(l.ai?`<div class="card"><h3>AI analysis</h3><div style="white-space:pre-wrap;font-size:13.5px">${esc(l.ai)}</div></div>`:''):'');
+ $('#s10e').onchange=async ev=>s10Paint(await post('/api/setups10',{every:+ev.target.value}));
+ $('#s10go').onclick=async()=>{s10Paint(await post('/api/setups10',{scan:true}));setTimeout(s10Load,2000)}}
+async function s10Load(){if(TAB!='lab')return;try{const d=await api('/api/setups10');if(TAB!='lab')return;s10Paint(d);if(d.run.running)TIMER=setTimeout(s10Load,5000)}catch(e){if($('#s10'))$('#s10').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}}
 async function lab(){
- setMain(skRows(4));
- try{const d=await api('/api/lab');
-  setMain(`<div class="card"><h3>Backtest results</h3><small>Every test the lab ran on real data. Newest first. Tap one to read it.</small>${d.files.map(f=>`<div class="al" data-lf="${esc(f.name)}" style="cursor:pointer"><b class="grow">${esc(f.name.replace('.md',''))}</b><small>${tm(f.mtime)}</small></div>`).join('')||'<div class="dim">No results yet.</div>'}</div><div id="lt"></div>`);
-  document.querySelectorAll('[data-lf]').forEach(el=>el.onclick=async()=>{$('#lt').innerHTML='<div class="card">'+loadBox('')+'</div>';try{const r=await api('/api/lab?f='+encodeURIComponent(el.dataset.lf));$('#lt').innerHTML='<div class="card"><h3>'+esc(r.name)+'</h3><pre style="max-height:none">'+esc(r.text)+'</pre></div>';$('#lt').scrollIntoView({behavior:'smooth'})}catch(e){$('#lt').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}})
- }catch(e){setMain('<div class="card bad">'+esc(e.message)+'</div>')}}
+ setMain('<div id="s10"></div><div id="lf">'+skRows(4)+'</div>');s10Load();
+ try{const d=await api('/api/lab');if(TAB!='lab')return;
+  $('#lf').innerHTML=`<div class="card"><h3>Backtest results</h3><small>Real data par chale test. Naya sabse upar. Padhne ke liye tap karo.</small>${d.files.map(f=>`<div class="al" data-lf="${esc(f.name)}" style="cursor:pointer"><b class="grow">${esc(f.name.replace('.md',''))}</b><small>${tm(f.mtime)}</small></div>`).join('')||'<div class="dim">No results yet.</div>'}</div><div id="lt"></div>`;
+  document.querySelectorAll('[data-lf]').forEach(el=>el.onclick=async()=>{$('#lt').innerHTML='<div class="card">'+loadBox('')+'</div>';try{const r=await api('/api/lab?f='+encodeURIComponent(el.dataset.lf));$('#lt').innerHTML='<div class="card">'+mdh(r.text)+'</div>';$('#lt').scrollIntoView({behavior:'smooth'})}catch(e){$('#lt').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}})
+ }catch(e){if($('#lf'))$('#lf').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}}
 
 /* ---------------- 24h Alert Inbox ---------------- */
 function inbox(){
@@ -558,7 +580,7 @@ function editor(s){
 async function settings(){
  setMain('<div id="s-ai">'+skRows(2)+'</div><div id="s-wl"></div><div id="s-https"></div><div id="s-tg"></div><div id="s-oc"></div><div id="s-nt"></div><div id="s-sec"></div><div id="s-dl"></div><div id="s-pw"></div><div id="s-h"></div>');
  aiKeys();wl();hs();tg();oc();notifCard();secCard();dlData();pw();health();TIMER=setInterval(health,5000)}
-async function notifCard(){try{const d=await api('/api/notify/prefs');const e=$('#s-nt');if(!e)return;const L={unusual:'Unusual coins (naya coin pakda gaya)',narr:'Naya hot narrative',gainers:'Naye top gainers (top-10 mein aaye)'};
+async function notifCard(){try{const d=await api('/api/notify/prefs');const e=$('#s-nt');if(!e)return;const L={unusual:'Unusual coins (naya coin pakda gaya)',narr:'Naya hot narrative',gainers:'Naye top gainers (top-10 mein aaye)',setup10:'10% target setup (Lab page scanner, sirf pass wale)'};
  e.innerHTML='<div class="card"><h3>Telegram alerts (naye signal)</h3><small>Har ek ko alag ON/OFF. Ek din mein ek type ke max 30 message. Message mein exact time (12 ghante ka) aur kitne der pehle likha aata hai.</small>'+Object.keys(L).map(k=>`<div class="row" style="padding:8px 0;border-top:1px solid var(--line)"><span class="grow">${L[k]}<br><small>${d.status&&d.status.last[k]?'Aakhri koshish: '+ftx(d.status.last[k].ts)+' &rarr; '+esc(d.status.last[k].res):'Abhi tak koi koshish nahi'}</small></span><button class="b ${d[k]?'p':''}" data-nt="${k}">${d[k]?'ON':'OFF'}</button></div>`).join('')+'<small>Catch loop: '+(d.status&&d.status.loop.ts?'chal raha, aakhri '+ftx(d.status.loop.ts)+(d.status.loop.err?' &middot; <b class="bad">error: '+esc(d.status.loop.err)+'</b>':' &middot; koi error nahi'):'<b class="bad">chalu hi nahi hua</b>')+'</small></div>';
  e.querySelectorAll('[data-nt]').forEach(b=>b.onclick=async()=>{await post('/api/notify/prefs',{kind:b.dataset.nt,on:b.textContent!='ON'});notifCard()})}catch(x){}}
 function secCard(){const e=$('#s-sec');if(!e)return;e.innerHTML='<div class="card"><h3>Security check</h3><small>Server ki suraksha ka read-only checklist (kuch badalta nahi).</small><div class="row" style="margin-top:6px"><button class="b" id="secb">Check karo</button></div><div id="secr"></div></div>';

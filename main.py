@@ -71,6 +71,11 @@ async def main():
         unusual_log.start()  # saves the Unusual coins list every 5 min (switch: kv unusual_log)
     except Exception as e:
         print('unusual_log not started:', e)
+    try:
+        import setups10
+        setups10.start()  # 10% target scanner, timer set on the Lab results page
+    except Exception as e:
+        print('setups10 not started:', e)
     https_proxy.autostart()  # free HTTPS link, only if you switched it on in Settings
     try:
         import tg_bot

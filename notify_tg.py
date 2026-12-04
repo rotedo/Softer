@@ -3,7 +3,7 @@ Daily cap per kind so Telegram never floods. Time is always written exactly (12-
 import json, time
 import store
 
-KINDS = ("unusual", "narr", "gainers")
+KINDS = ("unusual", "narr", "gainers", "setup10")
 CAP = 30
 
 

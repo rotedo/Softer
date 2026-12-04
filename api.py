@@ -269,6 +269,17 @@ def handle(method, path, headers, body, client_ip="?"):
                 return _r(200, candle_scan.range_scan(rows, data.get("days", 5), data.get("avg_min", 30), data.get("min_hit"), data.get("today_min", 10), data.get("minvol", 1), data.get("top", 10)))
             except (TypeError, ValueError):
                 return _r(400, {"error": "bad numbers"})
+        if p == "/api/setups10":  # live 10% target scanner (setups10.py)
+            import setups10
+            if method == "POST":
+                try:
+                    if "every" in data:
+                        setups10.set_every(data["every"])
+                    if data.get("scan"):
+                        setups10.start_scan()
+                except (TypeError, ValueError):
+                    return _r(400, {"error": "bad value"})
+            return _r(200, setups10.state())
         if p == "/api/lab":
             import os, re
             d = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lab_results")

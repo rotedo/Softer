@@ -12,7 +12,7 @@ assert len(sent) == 1 and "AAA" in sent[0] and "PM" in sent[0] or "AM" in sent[0
 # switch off -> nothing
 N.set_pref("unusual", False)
 U.snapshot([dict(row, sym="BBB")], now=1_700_000_200)
-assert len(sent) == 1 and N.prefs() == {"unusual": False, "narr": True, "gainers": True}
+assert len(sent) == 1 and N.prefs() == {"unusual": False, "narr": True, "gainers": True, "setup10": True}
 # narrative event
 T.record("ai", "AI", 5.0, [{"sym": "X1", "px": 1.0}], now=1_700_000_300)
 assert len(sent) == 2 and "AI" in sent[1] and "X1" in sent[1]
