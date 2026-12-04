@@ -318,6 +318,19 @@ def handle(method, path, headers, body, client_ip="?"):
         if p == "/api/unusual/stats":
             import unusual_log
             return _r(200, unusual_log.summary(_q(qs, "win", 20, float)))
+        if p == "/api/calls":  # check a signal group's calls on real candles (calls_log.py)
+            import calls_log
+            try:
+                if method == "POST" and data.get("delete"):
+                    calls_log.delete(data["delete"])
+                elif method == "POST":
+                    calls_log.add(data.get("sym"), data.get("side"), data.get("entry"), [data.get("tp1"), data.get("tp2"), data.get("tp3")], data.get("sl"), data.get("ts"), data.get("grp", ""), data.get("note", ""))
+                    calls_log.refresh()
+                else:
+                    threading.Thread(target=calls_log.refresh, daemon=True).start()
+            except (ValueError, TypeError) as e:
+                return _r(400, {"error": str(e)})
+            return _r(200, calls_log.listing())
         if p == "/api/notify/prefs":
             import notify_tg
             if method == "POST":
@@ -325,7 +338,7 @@ def handle(method, path, headers, body, client_ip="?"):
                     return _r(200, notify_tg.set_pref(str(data.get("kind", "")), bool(data.get("on"))))
                 except ValueError as e:
                     return _r(400, {"error": str(e)})
-            return _r(200, notify_tg.prefs())
+            return _r(200, dict(notify_tg.prefs(), status=notify_tg.status()))
         if p == "/api/ages":  # when each data source was last refreshed (unix seconds), for the "updated X ago" line on pages
             import news, market_live
             t = time.time()

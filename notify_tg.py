@@ -34,10 +34,30 @@ def ago(sec):
     return "%d min" % m if m < 60 else "%d ghanta %d min" % (m // 60, m % 60)
 
 
+def _note(kind, res):
+    try:
+        d = json.loads(store.kv_get("notify_last", "{}") or "{}")
+        d[kind] = {"ts": int(time.time()), "res": res}
+        store.kv_set("notify_last", json.dumps(d))
+    except Exception:
+        pass
+
+
+def status():
+    """what the Settings card shows: last try per kind + whether the catch loop is alive (so a silent failure is visible)"""
+    try:
+        last = json.loads(store.kv_get("notify_last", "{}") or "{}")
+        hb = json.loads(store.kv_get("unusual_hb", "{}") or "{}")
+    except Exception:
+        last, hb = {}, {}
+    return {"last": last, "loop": hb}
+
+
 def send(kind, text):
     """-> True if sent. Never raises."""
     try:
         if not prefs().get(kind):
+            _note(kind, "off (switch)")
             return False
         day = time.strftime("%Y%m%d", time.gmtime(time.time() + 19800))
         key = "notify_cnt_%s" % kind
@@ -45,12 +65,16 @@ def send(kind, text):
         if c.get("d") != day:
             c = {"d": day, "n": 0}
         if c["n"] >= CAP:
+            _note(kind, "cap %d/day reached" % CAP)
             return False
         c["n"] += 1
         store.kv_set(key, json.dumps(c))
         import archive
-        return bool(archive.tg_message(text).get("ok"))
-    except Exception:
+        r = archive.tg_message(text)
+        _note(kind, "sent" if r.get("ok") else "Telegram error: %s" % str(r.get("error"))[:100])
+        return bool(r.get("ok"))
+    except Exception as e:
+        _note(kind, "error: %s" % str(e)[:100])
         return False
 
 

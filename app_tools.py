@@ -11,7 +11,7 @@ DOC = ("APP tools (use them when the user asks about a page of his app; every nu
        "candle_scan(pats,tfs,minvol) candle-pattern screener on newest closed candle (pats = names from pattern_list()); pattern_list(); "
        "research_pumps(days,dur_h,pct) real Pump Research scan of all CoinDCX pairs (takes up to ~90 s); research_report(pair,low,high) evidence report of one pump; "
        "scripts_list(); script_test(code,sym,tf) dry-run a script on CoinDCX candles; (run_backtest and save_script already exist); "
-       "inbox() the 24h alert inbox; lab_list(); lab_read(name) a Lab result file; wallet_flow(sym) real on-chain big transfers/trades of a coin.")
+       "inbox() the 24h alert inbox; lab_list(); lab_read(name) a Lab result file; wallet_flow(sym) real on-chain big transfers/trades of a coin; unusual_onchain(n) runs the on-chain check on the CURRENT unusual coins (use this for 'is any unusual coin moving with a wallet transfer', never answer that from memory); calls_check() the owner's saved Telegram-group calls with real TP/SL results.")
 
 
 def _rows():
@@ -76,6 +76,24 @@ def unusual_page(min_vx=3.0, min_c60=2.0, min_q=100000.0):
     import unusual_time
     now = unusual_time.stamp(out)  # EARLY coins get first_ts (exact first-caught time)
     return {"age_s": d.get("age_s"), "now": now, "warming": d.get("warming"), "rows": out[:40], "total_coins": d.get("coins")}
+
+
+def unusual_onchain(g, **k):
+    """for the current unusual coins: did a big wallet transfer / DEX trade happen? (EVM chains with an Etherscan key only; slow: ~2 s per coin)"""
+    import onchain
+    out = []
+    for r in unusual_page()["rows"][:int(min(float(k.get("n", 6)), 8))]:
+        try:
+            f = onchain.facts(r["sym"], force=True) or {}
+            out.append({"sym": r["sym"], "why": r["why"], "tag": r["tag"], "notes": (f.get("notes") or [])[:4], "big_transfers": [{"usd": x.get("usd"), "from": x.get("from"), "to": x.get("to")} for x in ((f.get("transfers") or {}).get("big") or [])[:3]]})
+        except Exception as e:
+            out.append({"sym": r["sym"], "error": str(e)[:80]})
+    return out or "no unusual coins right now"
+
+
+def calls_check(g, **k):
+    import calls_log
+    return calls_log.listing()
 
 
 def money_flow(g, **k):
@@ -194,4 +212,4 @@ def wallet_flow(g, **k):
 
 
 TOOLS = {f.__name__: f for f in (board, coin, unusual, money_flow, narr_now, narr_coins, narr_winrate, narr_coin_days, narr_history, range_scan, pattern_list,
-                                  candle_scan, research_pumps, research_report, scripts_list, script_test, inbox, lab_list, lab_read, wallet_flow)}
+                                  candle_scan, research_pumps, research_report, scripts_list, script_test, inbox, lab_list, lab_read, wallet_flow, unusual_onchain, calls_check)}

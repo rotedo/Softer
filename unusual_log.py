@@ -144,8 +144,11 @@ def gainers(rows, now=None):
 def _loop():
     import app_tools, market_live
     n = 0
+    err = ""
     while True:
         try:
+            store.kv_set("unusual_hb", json.dumps({"ts": int(time.time()), "err": err}))
+            err = ""
             if str(store.kv_get("unusual_log", "1")) != "0":
                 market_live.touch()  # keeps the live board refreshing even when the app is closed
                 gainers(market_live.view()["rows"])
@@ -155,8 +158,8 @@ def _loop():
                 n += 1
                 if n == 1 or n % 60 == 0:
                     judge_events()
-        except Exception:
-            pass
+        except Exception as e:  # never die, but remember WHY (shown in Settings > Telegram alerts)
+            err = "%s: %s" % (type(e).__name__, str(e)[:120])
         time.sleep(EVERY)
 
 
