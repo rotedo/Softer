@@ -307,6 +307,14 @@ def handle(method, path, headers, body, client_ip="?"):
         if p == "/api/narr/coin":
             import narr_track
             return _r(200, narr_track.coin_days(_q(qs, "sym", "")))
+        if p == "/api/sim":  # what-if: Rs capital at lev x on every judged catch (table = unusual_events | signal_events)
+            import unusual_log
+            tbl = _q(qs, "table", "unusual_events")
+            if tbl not in ("unusual_events", "signal_events"):
+                return _r(400, {"error": "bad table"})
+            o = unusual_log.simulate(tbl, _q(qs, "cap", 200, float), _q(qs, "lev", 5, float), int(_q(qs, "tp", 20, float)), int(_q(qs, "sl", 5, float)))
+            o["coins"] = o["coins"][:60]
+            return _r(200, o)
         if p == "/api/unusual/stats":
             import unusual_log
             return _r(200, unusual_log.summary(_q(qs, "win", 20, float)))

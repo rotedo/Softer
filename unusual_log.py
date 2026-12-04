@@ -14,12 +14,16 @@ def _db():
     d = store.db()
     d.execute("DROP TABLE IF EXISTS unusual_log")  # was a 5-minute log, owner wants events only
     d.execute("CREATE TABLE IF NOT EXISTS unusual_events(id INTEGER PRIMARY KEY, sym TEXT, ts INTEGER, px REAL, vx REAL, c60 REAL, up_lo REAL, tag TEXT, why TEXT, max_gain REAL, max_dd REAL, final INTEGER DEFAULT 0, start_h REAL, peak_h REAL)")
-    for col in ("start_h REAL", "peak_h REAL"):
+    for col in ("start_h REAL", "peak_h REAL", "sim TEXT"):
         try:
             d.execute("ALTER TABLE unusual_events ADD COLUMN " + col)
         except Exception:
             pass
-    d.execute("CREATE TABLE IF NOT EXISTS signal_events(id INTEGER PRIMARY KEY, kind TEXT, sym TEXT, ts INTEGER, px REAL, why TEXT, side TEXT, max_gain REAL, max_dd REAL, final INTEGER DEFAULT 0, start_h REAL, peak_h REAL)")
+    d.execute("CREATE TABLE IF NOT EXISTS signal_events(id INTEGER PRIMARY KEY, kind TEXT, sym TEXT, ts INTEGER, px REAL, why TEXT, side TEXT, max_gain REAL, max_dd REAL, final INTEGER DEFAULT 0, start_h REAL, peak_h REAL, sim TEXT)")
+    try:
+        d.execute("ALTER TABLE signal_events ADD COLUMN sim TEXT")
+    except Exception:
+        pass
     d.execute("CREATE TABLE IF NOT EXISTS narr_events(id INTEGER PRIMARY KEY, nid TEXT, name TEXT, ts INTEGER, chg REAL, members TEXT, result TEXT, final INTEGER DEFAULT 0)")
     d.execute("CREATE TABLE IF NOT EXISTS narr_members(ts INTEGER, nid TEXT, sym TEXT, px REAL, c60 REAL)")
     return d
@@ -43,24 +47,49 @@ def snapshot(rows, now=None):
     d.commit()
 
 
-def _judge_table(table, now=None, fetch=None):
+TPS, SLS = (5, 10, 20, 30, 50), (3, 5, 10, 15)
+
+
+def measure(c, ts, px):
+    """c = real 15m candles from 24h BEFORE to 24h AFTER the catch. Everything is measured from the price at the catch (px):
+    max_gain / max_dd, start_h (hours from catch until the pump started), peak_h, close (24h later), pre (how much it had already risen from its 24h low before the catch),
+    tot (whole pump low->high), tp[x] / sl[x] = hours until +x% / -x% was first touched (None = never; same candle touching both counts the stop first = careful)."""
+    post = [x for x in c if x[0] >= ts]
+    pre = [x for x in c if x[0] < ts]
+    if not post or not px:
+        return None
+    pk = max(post, key=lambda x: x[2])
+    seg = [x for x in c if x[0] <= pk[0] and x[0] >= ts - 86400]
+    m = min(x[3] for x in seg)
+    st = [x for x in seg if x[3] <= m * 1.005][-1]  # last candle at the base before the peak = start of the pump
+    tp, sl = {}, {}
+    for x in TPS:
+        h = next((r[0] for r in post if r[2] >= px * (1 + x / 100)), None)
+        tp[str(x)] = None if h is None else round((h - ts) / 3600, 2)
+    for x in SLS:
+        h = next((r[0] for r in post if r[3] <= px * (1 - x / 100)), None)
+        sl[str(x)] = None if h is None else round((h - ts) / 3600, 2)
+    lo_pre = min([x[3] for x in pre] or [px])
+    return {"max_gain": round((pk[2] / px - 1) * 100, 1), "max_dd": round((min(x[3] for x in post) / px - 1) * 100, 1),
+            "start_h": round((st[0] - ts) / 3600, 1), "peak_h": round((pk[0] - ts) / 3600, 1),
+            "sim": {"close": round((post[-1][4] / px - 1) * 100, 1), "pre": round(max(px / lo_pre - 1, 0) * 100, 1), "tot": round((pk[2] / min(m, lo_pre) - 1) * 100, 1), "tp": tp, "sl": sl}}
+
+
+def _judge_table(table, now=None, fetch=None, limit=40):
     now = now or time.time()
     if fetch is None:
         import pump_research
         fetch = pump_research.candles
     d = _db()
-    for e in d.execute("SELECT * FROM %s WHERE final=0 AND ts<?" % table, (int(now) - 86400,)).fetchall():
+    d.execute("UPDATE %s SET final=0 WHERE final=1 AND sim IS NULL AND ts<?" % table, (int(now) - 86400,))  # judged by the older, simpler rule: measure again with the full numbers
+    d.commit()
+    for e in d.execute("SELECT * FROM %s WHERE final=0 AND ts<? ORDER BY ts DESC LIMIT ?" % table, (int(now) - 86400, limit)).fetchall():
         try:
-            c = [x for x in fetch("B-%s_USDT" % e["sym"], e["ts"], e["ts"] + 86400, 15) if x[0] >= e["ts"]]
-            if not c or not e["px"]:
+            c = fetch("B-%s_USDT" % e["sym"], e["ts"] - 86400, e["ts"] + 86400, 15)
+            r = measure(c, e["ts"], e["px"])
+            if not r:
                 continue
-            pk = max(c, key=lambda x: x[2])
-            g = round((pk[2] / e["px"] - 1) * 100, 1)
-            dd = round((min(x[3] for x in c) / e["px"] - 1) * 100, 1)
-            seg = [x for x in c if x[0] <= pk[0]]
-            m = min(x[3] for x in seg)
-            st = [x for x in seg if x[3] <= m * 1.005][-1]  # last candle at the base before the peak = start of the pump
-            d.execute("UPDATE %s SET max_gain=?, max_dd=?, start_h=?, peak_h=?, final=1 WHERE id=?" % table, (g, dd, round((st[0] - e["ts"]) / 3600, 1), round((pk[0] - e["ts"]) / 3600, 1), e["id"]))
+            d.execute("UPDATE %s SET max_gain=?, max_dd=?, start_h=?, peak_h=?, sim=?, final=1 WHERE id=?" % table, (r["max_gain"], r["max_dd"], r["start_h"], r["peak_h"], json.dumps(r["sim"]), e["id"]))
             d.commit()
         except Exception:
             continue
@@ -124,7 +153,7 @@ def _loop():
                 if not u.get("warming") and u["rows"]:
                     snapshot(u["rows"])
                 n += 1
-                if n % 60 == 0:
+                if n == 1 or n % 60 == 0:
                     judge_events()
         except Exception:
             pass
@@ -221,7 +250,14 @@ def summary(win=20.0):
     k = "u%d" % int(win)
     npump = len(hit) + int(t.get(k, 0))
     sh = sorted(r["start_h"] for r in hit if r["start_h"] is not None)
-    return {"win_line": win, "judged": n, "pumped": npump, "no_pump": n - npump, "pending": pend, "hit_rate": round(npump / n * 100, 1) if n else None,
+    tot_hit = 0
+    for r in rows:
+        try:
+            if json.loads(r["sim"] or "{}").get("tot", 0) >= win:
+                tot_hit += 1
+        except Exception:
+            pass
+    return {"tot_pumped": tot_hit, "win_line": win, "judged": n, "pumped": npump, "no_pump": n - npump, "pending": pend, "hit_rate": round(npump / n * 100, 1) if n else None,
             "median_start_h": sh[len(sh) // 2] if sh else None,
             "recent": [{"sym": r["sym"], "ts": r["ts"], "why": r["why"], "tag": r["tag"], "pumped": (r["max_gain"] or 0) >= win, "max_gain": r["max_gain"], "start_h": r["start_h"], "peak_h": r["peak_h"]} for r in rows[:30]]}
 
@@ -244,3 +280,46 @@ def signal_stats(win=20.0):
     hit = sum(v["hit"] for v in kinds.values()) + int(t.get("s%d" % int(win), 0))
     return {"win_line": win, "judged": n, "pumped": hit, "hit_rate": round(hit / n * 100, 1) if n else None, "pending": pend, "by_kind": out,
             "recent": [{"kind": r["kind"], "sym": r["sym"], "ts": r["ts"], "side": r["side"], "max_gain": r["max_gain"], "max_dd": r["max_dd"], "start_h": r["start_h"]} for r in rows[:30]]}
+
+
+FEE = 0.12  # % of the position, entry + exit together (taker fees, rough)
+
+
+def simulate(table="unusual_events", capital=200.0, lev=5.0, tp=20, sl=5, only_up_lo=None):
+    """What if every catch had been bought at the catch price with `capital` rupees at `lev`x, take-profit +tp%, stop-loss -sl% (price move), else sold 24h later.
+    Honest rules: stop is assumed first if one candle touches both; fees FEE% of the position; no slippage. Returns win rate and profit in rupees."""
+    d = _db()
+    pos = capital * lev
+    rows = [r for r in d.execute("SELECT * FROM %s WHERE final=1 AND sim IS NOT NULL" % table).fetchall()]
+    out = {"n": 0, "wins": 0, "pnl": 0.0, "best": None, "worst": None, "tp_hits": 0, "sl_hits": 0, "timeout": 0, "peak_exit_pnl": 0.0, "pumped_20": 0, "coins": []}
+    buckets = {"<10%": [0, 0, 0.0], "10-30%": [0, 0, 0.0], ">30%": [0, 0, 0.0]}
+    for r in rows:
+        sm = json.loads(r["sim"])
+        tph, slh = sm["tp"].get(str(tp)), sm["sl"].get(str(sl))
+        if tph is not None and (slh is None or tph < slh):
+            pct, how = float(tp), "TP"
+        elif slh is not None:
+            pct, how = -float(sl), "SL"
+        else:
+            pct, how = sm["close"], "24h"
+        pnl = pos * pct / 100 - pos * FEE / 100
+        pnl = max(pnl, -capital)  # a liquidation cannot lose more than the margin
+        out["n"] += 1
+        out["wins"] += pnl > 0
+        out["pnl"] += pnl
+        out["tp_hits"] += how == "TP"; out["sl_hits"] += how == "SL"; out["timeout"] += how == "24h"
+        out["peak_exit_pnl"] += pos * (r["max_gain"] or 0) / 100 - pos * FEE / 100
+        out["pumped_20"] += (r["max_gain"] or 0) >= 20
+        ul = (r["up_lo"] if "up_lo" in r.keys() else None) or 0
+        b = "<10%" if ul < 10 else "10-30%" if ul < 30 else ">30%"
+        buckets[b][0] += 1; buckets[b][1] += pnl > 0; buckets[b][2] += pnl
+        out["coins"].append({"sym": r["sym"], "ts": r["ts"], "up_lo": ul, "pre": sm["pre"], "after": r["max_gain"], "tot": sm["tot"], "dd": r["max_dd"], "close": sm["close"], "how": how, "pnl": round(pnl, 1), "start_h": r["start_h"]})
+    n = out["n"]
+    out["win_rate"] = round(out["wins"] / n * 100, 1) if n else None
+    for k in ("pnl", "peak_exit_pnl"):
+        out[k] = round(out[k], 0)
+    out["buckets"] = {k: {"n": v[0], "win_rate": round(v[1] / v[0] * 100, 1) if v[0] else None, "pnl": round(v[2], 0)} for k, v in buckets.items()}
+    out["coins"].sort(key=lambda c: -c["ts"])
+    out["rules"] = {"capital": capital, "lev": lev, "position": pos, "tp": tp, "sl": sl, "fee_pct": FEE}
+    return out
+
