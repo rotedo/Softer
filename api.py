@@ -269,6 +269,15 @@ def handle(method, path, headers, body, client_ip="?"):
                 return _r(200, candle_scan.range_scan(rows, data.get("days", 5), data.get("avg_min", 30), data.get("min_hit"), data.get("today_min", 10), data.get("minvol", 1), data.get("top", 10)))
             except (TypeError, ValueError):
                 return _r(400, {"error": "bad numbers"})
+        if p == "/api/pa" and method == "POST":  # price action scanner (price_action.py)
+            import market_live, price_action
+            rows = market_live.view()["rows"]
+            if not rows:
+                return _r(400, {"error": "market data is still loading, try again in a minute"})
+            try:
+                return _r(200, price_action.scan(rows, data.get("kind"), data.get("tf", 15), data.get("meme", True), data.get("near", 2), data.get("minvol", 0.5)))
+            except (TypeError, ValueError):
+                return _r(400, {"error": "bad choice"})
         if p == "/api/setups10":  # live 10% target scanner (setups10.py)
             import setups10
             if method == "POST":
