@@ -107,7 +107,7 @@ def work(a):
             if not 0.015 <= risk <= MAXSL[-1]: continue
             res = [trade(H, Lo, O, C, i, side, stop, rr) for rr in RRS]
             done = [len(H) - i - 1 >= L.HOLD or r[2] != 0 for r in res]
-            if all(done): out.setdefault((tf, name, side), []).append((T[i] + L.STEP, s, risk, ft, res))
+            if all(done): out.setdefault((tf, name, side), []).append((T[i] + L.STEP, s, risk, ft, res, i, stop))
     return s, out
 
 
@@ -122,7 +122,7 @@ def merge(res, syms):
 def select(data, p):
     key, ms, pm, vg, tr, sess, x = p
     free, out = {}, []
-    for t, s, risk, (rng, vx, up, dq), res in data.get(key, []):
+    for t, s, risk, (rng, vx, up, dq), res, *_ in data.get(key, []):
         if risk > ms or rng < pm or vx < vg or dq < 5e5 or (tr == 1 and not up) or (tr == 2 and up) or not G.in_sess(t, sess): continue
         if t >= free.get(s, 0):
             free[s] = t + res[x][1] * L.STEP

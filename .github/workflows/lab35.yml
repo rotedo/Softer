@@ -1,0 +1,28 @@
+name: lab35
+# replay data. Runs on branch lab35 only, never touches main (the server is not restarted)
+on:
+  push:
+    branches: ["lab35"]
+    paths: ["lab35.trigger"]
+permissions:
+  contents: write
+jobs:
+  study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Study
+        run: |
+          pip install numpy websockets
+          python -u lab35.py
+      - name: Save result
+        run: |
+          git config user.name "lab35"
+          git config user.email "lab35@users.noreply.github.com"
+          git add lab_results
+          git commit -m "lab35 result" || exit 0
+          git push origin HEAD:lab35
