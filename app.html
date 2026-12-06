@@ -146,7 +146,7 @@ const MIC='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="c
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const IC={home:'<path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/>',board:'<path d="M5 20V11M12 20V4M19 20v-6"/>',flow:'<path d="M4 7h11l-3-3M20 17H9l3 3"/>',narr:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/>',ai:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 17v4M17 19h4"/>',scripts:'<path d="M8 6l-5 6 5 6M16 6l5 6-5 6"/>',pump:'<path d="M3 12h4l3-7 4 14 3-7h4"/>',inbox:'<path d="M4 13l2-8h12l2 8v6H4zM4 13h5l1 2h4l1-2h5"/>',scan:'<path d="M3 17c3-8 5 2 9-5s5 2 9-6"/>',lab:'<path d="M9 3v6L4 19a1.5 1.5 0 001.3 2h13.4a1.5 1.5 0 001.3-2L15 9V3M8 3h8"/>',settings:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',warn:'<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>'};
 const ico=(n,z)=>'<svg class="ico" width="'+(z||20)+'" height="'+(z||20)+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+IC[n]+'</svg>';
-const NAV=[['home','home','Dashboard'],['board','board','Market board'],['flow','flow','Money flow'],['scan','scan','Pattern screener'],['pa','scan','Price action'],['drange','board','Daily Range'],['narr','narr','Narratives'],['unusual','scan','Unusual coins'],['sigrec','scan','Signal record'],['calls','scan','Group calls check'],['ai','ai','AI'],['scripts','scripts','Scripts'],['pump','pump','Pump system'],['inbox','inbox','Alert Inbox'],['lab','lab','Lab results'],['research','scan','Pump Research'],['settings','settings','Settings']];
+const NAV=[['home','home','Dashboard'],['board','board','Market board'],['flow','flow','Money flow'],['scan','scan','Pattern screener'],['pa','scan','Price action'],['drange','board','Daily Range'],['narr','narr','Narratives'],['unusual','scan','Unusual coins'],['sigrec','scan','Signal record'],['calls','scan','Group calls check'],['ai','ai','AI'],['scripts','scripts','Scripts'],['pump','pump','Pump system'],['inbox','inbox','Alert Inbox'],['lab','lab','Lab results'],['research','scan','Pump Research'],['replay','scan','Replay (candle by candle)'],['settings','settings','Settings']];
 let TAB='home',HIST=[],TIMER=null,EDIT=null,NSORT='hot';
 async function api(p,o={}){const r=await fetch(p,Object.assign({credentials:'same-origin',headers:{}},o));
   if(r.status===401){login();throw new Error('login required')}
@@ -180,7 +180,7 @@ function drawerPaint(){$('#dm').innerHTML=NAV.map(n=>`<button class="opt ${n[0]=
 function setMain(h){const m=$('#m');m.innerHTML=h;m.classList.remove('enter');void m.offsetWidth;m.classList.add('enter');m.scrollTop=0}
 function show(t){clearInterval(TIMER);busy(0);
  TAB=t;$('#title').textContent=NAV.find(n=>n[0]==t)[2];drawerPaint();
- ({home,board,flow,scan,pa,drange,narr,ai,scripts,pump,inbox,lab,research,unusual,sigrec,calls,settings})[t]();ageLine(t)}
+ ({home,board,flow,scan,pa,drange,narr,ai,scripts,pump,inbox,lab,research,replay,unusual,sigrec,calls,settings})[t]();ageLine(t)}
 const AGEK={narr:[['narratives','Narratives'],['narr_coins','Coins match']],board:[['board','Board']],flow:[['board','Board']],unusual:[['board','Board']]};
 let AGET=0;
 function ageLine(t){clearInterval(AGET);if(!AGEK[t])return;const paint=async()=>{if(TAB!=t)return;try{const a=await api('/api/ages');const m=$('#m');if(!m||TAB!=t)return;let e=$('#agel');if(!e){e=document.createElement('div');e.id='agel';e.style.cssText='font-size:12px;opacity:.75;padding:2px 4px 6px';m.insertBefore(e,m.firstChild)}
@@ -387,6 +387,58 @@ const tfr=()=>{$('#stf').innerHTML=allTf().map(t=>`<button data-tf="${t[0]}" cla
     <div class="dr"><span>Volume 24h</span><b>${money(x.q24)}</b></div></div>`).join('')||'<div class="card">No coin matched. Lower Min match % or Min volume.</div>');
    document.querySelectorAll('canvas.lm').forEach(c=>mini(c,r.rows[+c.dataset.i].mini))
   }catch(e){$('#sres').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}}}
+
+
+/* ---------------- Replay: bot ke trades candle by candle, aap khud decide karo ---------------- */
+const RP={d:null,n:0,pos:0,speed:1,play:0,lines:[],tool:0,pend:null,show:0,rev:0,my:null,hist:{}};
+async function replay(){setMain('<div class="card">'+loadBox('Trades aa rahe hain')+'</div>');
+ try{RP.d=await api('/api/replay')}catch(e){setMain('<div class="card bad">'+esc(e.message)+'</div>');return}
+ setMain(`<div class="card"><h3>Replay</h3><small>Ye bot ke pehle 10 trade hain (naye 50 coin, aakhri 30 din, real candles). Coin ka naam chhupa hai. Candle aage badhao, kuch lines kheencho, khud LONG/SHORT lo, aur dekho kya hota hai.</small><div class="seg" id="rpn" style="flex-wrap:wrap;margin-top:8px"></div></div>
+ <div class="card"><div class="row"><b class="grow" id="rpt"></b><small id="rpi"></small></div><canvas id="rpc" style="width:100%;height:360px;touch-action:none;background:var(--card,#fff)"></canvas>
+ <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><button class="b" id="rpb">&lt; Peeche</button><button class="b p" id="rpf">Agla candle &gt;</button><button class="b" id="rpp">Play</button><button class="b" id="rps">1x</button><button class="b" id="rpl">Line: off</button><button class="b" id="rpx">Lines hatao</button></div>
+ <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><button class="b" id="rpg">Bot ka plan dikhao</button><button class="b" id="rpr">Naam/date dikhao</button></div>
+ <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><small>Meri entry (is candle ke close par), 5x:</small><button class="b" id="rpL">LONG</button><button class="b" id="rpS">SHORT</button></div>
+ <div class="row" style="margin-top:6px"><small class="grow">SL %</small><input id="rsl" type="number" value="3" step="0.5" style="width:70px"><small class="grow" style="margin-left:10px">Target %</small><input id="rtp" type="number" value="6" step="0.5" style="width:70px"></div><div id="rpm" style="margin-top:8px"></div></div>
+ <div class="card"><b>Meri 10 trade ka hisab</b><div id="rph"></div></div>`);
+ $('#rpn').innerHTML=RP.d.trades.map((t,i)=>`<button data-i="${i}">${t.id}</button>`).join('');
+ document.querySelectorAll('#rpn [data-i]').forEach(b=>b.onclick=()=>rpOpen(+b.dataset.i));
+ $('#rpf').onclick=()=>rpStep(1);$('#rpb').onclick=()=>rpStep(-1);
+ $('#rpp').onclick=()=>{RP.play=!RP.play;$('#rpp').textContent=RP.play?'Roko':'Play'};
+ $('#rps').onclick=()=>{RP.speed=RP.speed>=16?1:RP.speed*2;$('#rps').textContent=RP.speed+'x'};
+ $('#rpl').onclick=()=>{RP.tool=!RP.tool;RP.pend=null;$('#rpl').textContent='Line: '+(RP.tool?'on (2 jagah tap)':'off')};
+ $('#rpx').onclick=()=>{RP.lines=[];rpDraw()};
+ $('#rpg').onclick=()=>{RP.show=!RP.show;rpDraw()};
+ $('#rpr').onclick=()=>{RP.rev=1;rpInfo();rpDraw()};
+ $('#rpL').onclick=()=>rpMine(1);$('#rpS').onclick=()=>rpMine(-1);
+ const cv=$('#rpc');cv.onpointerdown=e=>{if(!RP.tool)return;const r=cv.getBoundingClientRect(),g=rpGeo(),x=e.clientX-r.left,y=e.clientY-r.top,p=[g.i0+(x-4)/g.bw,g.lo+(g.h-6-y)/(g.h-12)*(g.hi-g.lo)];if(!RP.pend)RP.pend=p;else{RP.lines.push([RP.pend,p]);RP.pend=null}rpDraw()};
+ clearInterval(TIMER);TIMER=setInterval(()=>{if(TAB!='replay'){clearInterval(TIMER);return}if(RP.play)rpStep(1)},Math.max(120,900/1));
+ rpOpen(0);rpHist()}
+function rpT(){return RP.d.trades[RP.n]}
+function rpOpen(i){RP.n=i;const t=rpT();RP.pos=t.ei;RP.lines=[];RP.pend=null;RP.show=0;RP.rev=0;RP.my=null;RP.play=0;$('#rpp').textContent='Play';
+ document.querySelectorAll('#rpn [data-i]').forEach(b=>b.classList.toggle('on',+b.dataset.i==i));rpInfo();rpDraw();$('#rpm').innerHTML=''}
+function rpInfo(){const t=rpT();$('#rpt').textContent='Trade '+t.id+(RP.rev?' | '+t.sym+' '+t.when:'');$('#rpi').textContent=t.tf+' chart'+(RP.rev?' | bot: '+t.side+' ('+t.setup+')':'')}
+function rpStep(d){const t=rpT();RP.pos=Math.max(t.ei-40,Math.min(t.bars.length-1,RP.pos+d*(RP.speed>4?Math.round(RP.speed/4):1)));if(RP.my)rpCheck();rpDraw()}
+function rpGeo(){const c=$('#rpc'),t=rpT(),N=110,i1=RP.pos,i0=Math.max(0,i1-N+14),v=t.bars.slice(i0,i1+1);let lo=Math.min(...v.map(k=>k[3])),hi=Math.max(...v.map(k=>k[2]));
+ if(RP.show){[t.entry,t.stop,t.tp].forEach(x=>{lo=Math.min(lo,x);hi=Math.max(hi,x)})}if(RP.my){[RP.my.e,RP.my.sl,RP.my.tp].forEach(x=>{lo=Math.min(lo,x);hi=Math.max(hi,x)})}
+ return{w:c.clientWidth,h:c.clientHeight,i0,i1,lo,hi,bw:(c.clientWidth-8)/N,v}}
+function rpDraw(){const c=$('#rpc');if(!c)return;const d=devicePixelRatio||1,g=rpGeo(),t=rpT();c.width=g.w*d;c.height=g.h*d;const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);
+ const Y=p=>g.h-6-(p-g.lo)/((g.hi-g.lo)||1)*(g.h-12),X=i=>4+(i-g.i0)*g.bw+g.bw/2;
+ g.v.forEach((k,j)=>{const i=g.i0+j;x.strokeStyle=x.fillStyle=k[4]>=k[1]?'#0E9F6E':'#D64545';x.beginPath();x.moveTo(X(i),Y(k[2]));x.lineTo(X(i),Y(k[3]));x.stroke();x.fillRect(X(i)-g.bw*.3,Y(Math.max(k[1],k[4])),g.bw*.6,Math.max(1,Math.abs(Y(k[1])-Y(k[4]))))});
+ const ln=(p,col,tx)=>{x.strokeStyle=col;x.setLineDash([5,4]);x.beginPath();x.moveTo(0,Y(p));x.lineTo(g.w,Y(p));x.stroke();x.setLineDash([]);x.fillStyle=col;x.font='11px sans-serif';x.fillText(tx+' '+(+p.toPrecision(5)),4,Y(p)-3)};
+ const ex=X(t.ei);x.strokeStyle='#999';x.beginPath();x.moveTo(ex,0);x.lineTo(ex,g.h);x.stroke();
+ if(RP.show){ln(t.entry,'#1D4ED8','Bot entry');ln(t.stop,'#D64545','Bot SL');ln(t.tp,'#0E9F6E','Bot TP')}
+ if(RP.my){ln(RP.my.e,'#1D4ED8','Meri entry');ln(RP.my.sl,'#D64545','SL');ln(RP.my.tp,'#0E9F6E','TP')}
+ x.strokeStyle='#B7791F';x.lineWidth=2;const px=q=>[4+(q[0]-g.i0)*g.bw+g.bw/2,Y(q[1])];RP.lines.forEach(l=>{const a=px(l[0]),b=px(l[1]);x.beginPath();x.moveTo(a[0],a[1]);x.lineTo(b[0],b[1]);x.stroke()});
+ if(RP.pend){const a=px(RP.pend);x.beginPath();x.arc(a[0],a[1],6,0,7);x.stroke()}x.lineWidth=1;
+ const k=t.bars[RP.pos];x.fillStyle='#666';x.font='11px sans-serif';x.fillText('Candle '+(RP.pos-t.ei>=0?'+':'')+(RP.pos-t.ei)+' (0 = bot ka signal) | price '+(+k[4].toPrecision(5)),4,12)}
+function rpMine(d){const t=rpT(),k=t.bars[RP.pos],e=k[4],sl=+$('#rsl').value/100,tp=+$('#rtp').value/100;if(!(sl>0&&tp>0))return;
+ RP.my={d,e,sl:e*(1-d*sl),tp:e*(1+d*tp),at:RP.pos,done:0};$('#rpm').innerHTML='<small>Trade khula ('+(d>0?'LONG':'SHORT')+'). Candle aage badhao.</small>';rpDraw()}
+function rpCheck(){const m=RP.my,t=rpT();if(!m||m.done||RP.pos<=m.at)return;for(let i=m.at+1;i<=RP.pos;i++){const k=t.bars[i],hs=m.d>0?k[3]<=m.sl:k[2]>=m.sl,ht=m.d>0?k[2]>=m.tp:k[3]<=m.tp;
+  if(hs||ht){m.done=1;const out=hs?m.sl:m.tp,r=Math.max(-1,5*(m.d*(out/m.e-1)-0.0008*(1+out/m.e)-0.002));RP.play=0;$('#rpp').textContent='Play';
+  $('#rpm').innerHTML=`<b class="${r>0?'ok':'bad'}">${hs?'SL laga':'Target laga'}: ${(r*100).toFixed(0)}% margin par (fee+slippage ke baad)</b><br><small>Bot ka result: ${RP.rev||1?(t.ret*100).toFixed(0)+'% ('+(t.hit>0?'target':t.hit<0?'SL':'time khatam')+')':''}</small>`;
+  RP.hist[t.id]={mine:r,bot:t.ret};try{localStorage.setItem('rphist',JSON.stringify(RP.hist))}catch(e){}rpHist();return}}}
+function rpHist(){try{RP.hist=Object.assign(JSON.parse(localStorage.getItem('rphist')||'{}'),RP.hist)}catch(e){}const h=RP.hist,ks=Object.keys(h);const el=$('#rph');if(!el)return;
+ el.innerHTML=ks.length?'<table style="font-size:13px;border-collapse:collapse"><tr><th>Trade</th><th>Meri</th><th>Bot</th></tr>'+ks.map(k=>`<tr><td>${k}</td><td>${(h[k].mine*100).toFixed(0)}%</td><td>${(h[k].bot*100).toFixed(0)}%</td></tr>`).join('')+`</table><small>Meri total: ${(ks.reduce((a,k)=>a+h[k].mine,0)*100).toFixed(0)}% | Bot: ${(ks.reduce((a,k)=>a+h[k].bot,0)*100).toFixed(0)}% (margin par, har trade barabar)</small>`:'<small>Abhi koi trade poora nahi hua.</small>'}
 
 /* ---------------- Lab results ---------------- */
 function mdh(t){const o=[],L=t.split('\n');let i=0,u=false;const b=x=>esc(x),end=()=>{if(u){o.push('</ul>');u=false}};
