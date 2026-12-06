@@ -1,0 +1,28 @@
+name: lab36
+# replay candles v2. Runs on branch lab36 only, never touches main (the server is not restarted)
+on:
+  push:
+    branches: ["lab36"]
+    paths: ["lab36.trigger"]
+permissions:
+  contents: write
+jobs:
+  study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Study
+        run: |
+          pip install numpy websockets
+          python -u lab36.py
+      - name: Save result
+        run: |
+          git config user.name "lab36"
+          git config user.email "lab36@users.noreply.github.com"
+          git add lab_results
+          git commit -m "lab36 result" || exit 0
+          git push origin HEAD:lab36
