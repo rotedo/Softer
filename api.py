@@ -295,6 +295,15 @@ def handle(method, path, headers, body, client_ip="?"):
                 return _r(404, {"error": "replay data abhi nahi bana (lab35 chal raha hai)"})
             import json as _j
             return _r(200, _j.load(open(f, encoding="utf-8")))
+        if p == "/api/replay_saves":  # results saved from the replay chart (kept on this server)
+            import json as _j
+            return _r(200, _j.loads(store.kv_get("replay_saves", "{}") or "{}"))
+        if p == "/api/replay_save" and method == "POST":
+            import json as _j
+            cur = _j.loads(store.kv_get("replay_saves", "{}") or "{}")
+            cur[str(data.get("id"))] = data.get("data") or {}
+            store.kv_set("replay_saves", _j.dumps(cur, separators=(",", ":")))
+            return _r(200, {"ok": True, "n": len(cur)})
         if p == "/api/lab":
             pass  # os, re are imported at the top of this file
             d = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lab_results")
