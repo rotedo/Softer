@@ -292,7 +292,7 @@ def handle(method, path, headers, body, client_ip="?"):
         if p == "/api/replay":  # replay page: lab_results/replay_trades.json (made by lab35)
             f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lab_results", "replay_trades.json")
             if not os.path.isfile(f):
-                return _r(404, {"error": "replay data abhi nahi bana (lab35 chal raha hai)"})
+                return _r(404, {"error": "replay data is not available yet"})
             import json as _j
             return _r(200, _j.load(open(f, encoding="utf-8")))
         if p == "/api/replay_saves":  # results saved from the replay chart (kept on this server)

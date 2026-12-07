@@ -43,6 +43,6 @@ def push(text):
         _req("PUT", f"{api}/contents/{PATH}", tok, body)
         return "ok"
     except urllib.error.HTTPError as e:
-        return f"HTTP {e.code}" + (" (token galat ya permission kam)" if e.code in (401, 403, 404) else "")
+        return f"HTTP {e.code}" + (" (invalid token or missing permission)" if e.code in (401, 403, 404) else "")
     except Exception as e:
         return str(e)[:60]
