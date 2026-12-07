@@ -391,7 +391,7 @@ const tfr=()=>{$('#stf').innerHTML=allTf().map(t=>`<button data-tf="${t[0]}" cla
 
 /* ---------------- Replay: bot ke 10 trade (half-screen chart + plan, zoom = full chart, pencil = tools) ---------------- */
 (function(){const st=document.createElement('style');st.textContent=`.rcov{position:fixed;inset:0;z-index:9999;background:#fff;color:#111;display:flex;flex-direction:column;font:13px system-ui,sans-serif;-webkit-user-select:none;user-select:none;padding-top:env(safe-area-inset-top,0)}
-.rch{display:flex;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid #e1e4ea}.rch button{height:38px;border:1px solid #d5d9e0;border-radius:10px;background:#fff;font:600 13px system-ui;padding:0 10px}.rch .rcback{width:42px;font-size:22px;padding:0}.rch .rcpen{width:42px;font-size:19px;padding:0;display:none}.rcov.fs .rcpen{display:block}.rcpen.on,.rctf .on{background:#dbe5ff!important;border-color:#2962ff!important;color:#2962ff}
+.rch{display:flex;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid #e1e4ea}.rch button{height:38px;border:1px solid #d5d9e0;border-radius:10px;background:#fff;font:600 13px system-ui;padding:0 10px}.rch .rcback{width:42px;font-size:22px;padding:0}.rch .rcpen,.rch .rcrot{width:42px;font-size:19px;padding:0;display:none}.rcov.fs .rcpen,.rcov.fs .rcrot{display:block}@media (orientation:landscape){.rcov.fs .rch{padding:2px 8px}.rcov.fs .rcbar{padding:2px 8px}.rcov.fs .rcbar button{height:30px}}.rcpen.on,.rctf .on{background:#dbe5ff!important;border-color:#2962ff!important;color:#2962ff}
 .rctt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rctf{display:flex;gap:4px}.rctf button{height:34px;padding:0 8px}
 .rcw{flex:1;min-height:120px;position:relative;touch-action:none}.rcw canvas{display:block;width:100%;height:100%;touch-action:none}.rcinfo{position:absolute;left:8px;top:4px;font:11px ui-monospace,Menlo,monospace;color:#2962ff;pointer-events:none}
 .rctb{position:absolute;left:0;top:0;bottom:0;width:62px;background:#fff;border-right:1px solid #d5d9e0;display:none;flex-direction:column;gap:8px;padding:8px 8px;z-index:3;box-shadow:2px 0 8px rgba(0,0,0,.08)}.rctb.open{display:flex}
@@ -404,7 +404,7 @@ const tfr=()=>{$('#stf').innerHTML=allTf().map(t=>`<button data-tf="${t[0]}" cla
 .rcplan{flex:1;overflow:auto;padding:2px 14px calc(14px + env(safe-area-inset-bottom,0));font-size:13px;line-height:1.5}.rcplan h4{margin:8px 0 2px;font-size:13px}.rcplan .k{color:#666}.rcplan button{height:34px;padding:0 12px;border:1px solid #d5d9e0;border-radius:8px;background:#fff;font:600 12px system-ui}`;document.head.appendChild(st)})();
 function rcOpen(tr,done){
  const ov=document.createElement('div');ov.className='rcov';
- ov.innerHTML=`<div class="rch"><button class="rcback">&#8592;</button><button class="rcpen">&#9998;</button><b class="rctt"></b><span class="rctf"><button data-m="5">5m</button><button data-m="15">15m</button><button data-m="60">1h</button><button data-m="240">4h</button></span><button class="rcsave">Save</button></div>
+ ov.innerHTML=`<div class="rch"><button class="rcback">&#8592;</button><button class="rcpen">&#9998;</button><button class="rcrot">&#10227;</button><b class="rctt"></b><span class="rctf"><button data-m="5">5m</button><button data-m="15">15m</button><button data-m="60">1h</button><button data-m="240">4h</button></span><button class="rcsave">Save</button></div>
  <div class="rcw"><canvas></canvas><div class="rcinfo"></div><div class="rctb"><button data-t="long">Long</button><button data-t="short">Short</button><button data-t="chan">Channel</button></div><div class="rcsel"><button class="del">Delete</button><button class="ok">Done</button></div><button class="rcexp">&#x26F6;</button></div>
  <div class="rcbar"><button class="b0">|&lt; Signal</button><button class="b1">&lt;</button><button class="p b2">Agla candle &gt;</button><button class="b3">Play</button><button class="b4">1x</button></div>
  <div class="rcsheet"><div class="rcgrip"><i></i></div><div class="rcplan"></div></div>`;
@@ -439,7 +439,7 @@ function rcOpen(tr,done){
  const saved=(RP.saves||{})[tr.id];if(saved&&saved.dr)saved.dr.forEach(d=>DR.push(d));
  /* ---- chart ---- */
  const cv=q('canvas'),cx=cv.getContext('2d'),dpr=window.devicePixelRatio||1,AX=58,TX=18;let W=0,H=0,pw=1,ph=1,lo=0,hi=1,dirty=true,alive=true;
- const S={r:34,bw:6,fit:null,ys:1,yo:0,cross:null};
+ const S={r:34,bw:6,fit:null,ys:1,yo:0,cross:null,drag:null};
  const fitB=()=>[Math.min(tr.stop,tr.tp),Math.max(tr.stop,tr.tp)];
  function resetView(){const w=DR[0].w/ms;S.r=Math.max(6,Math.min(150,Math.round(w)+4));S.bw=Math.max(2.5,Math.min(8,(Math.max(pw,200)-20)/(S.r+30)));S.ys=1;S.yo=0;S.fit=fitB()}
  const sz=()=>{const r=cv.parentElement.getBoundingClientRect();W=r.width;H=r.height;cv.width=W*dpr;cv.height=H*dpr;cx.setTransform(dpr,0,0,dpr,0,0);dirty=true};
@@ -479,6 +479,7 @@ function rcOpen(tr,done){
   if(sel>=0&&DR[sel])hnd(DR[sel]).forEach(p=>{if(p.x<-20||p.x>pw+20)return;cx.lineWidth=4;cx.strokeStyle=BL;cx.fillStyle='rgba(255,255,255,.65)';cx.beginPath();if(p.k=='w'||p.k=='sl'||p.k=='tp')cx.roundRect(p.x-11,p.y-11,22,22,6);else cx.arc(p.x,p.y,12,0,7);cx.fill();cx.stroke();cx.lineWidth=1});
   const c=S.cross;if(c){const cc=tool?BL:'#444',x=tX(c.t);cx.strokeStyle=cc;cx.setLineDash([5,4]);cx.beginPath();cx.moveTo(x,0);cx.lineTo(x,ph);cx.moveTo(0,Y(c.p));cx.lineTo(pw,Y(c.p));cx.stroke();cx.setLineDash([]);if(tool){cx.fillStyle=BL;cx.beginPath();cx.arc(x,Y(c.p),5,0,7);cx.fill()}
    cx.fillStyle=tool?BL:'#111';cx.fillRect(pw+1,Y(c.p)-8,AX-1,16);cx.fillStyle='#fff';cx.fillText(fp(c.p),pw+4,Y(c.p));const lbl=tfmt(c.t-ms/2,1),lw=cx.measureText(lbl).width+12,lx=Math.min(pw-lw,Math.max(0,x-lw/2));cx.fillStyle=tool?BL:'#111';cx.fillRect(lx,ph+1,lw,TX-2);cx.fillStyle='#fff';cx.fillText(lbl,lx+6,ph+TX/2)}
+  if(S.drag){const x=tX(S.drag.t),y=Y(S.drag.p);cx.strokeStyle=BL;cx.lineWidth=1;cx.setLineDash([5,4]);cx.beginPath();cx.moveTo(0,y);cx.lineTo(pw,y);cx.moveTo(x,0);cx.lineTo(x,ph);cx.stroke();cx.setLineDash([]);cx.fillStyle=BL;cx.fillRect(pw+1,y-8,AX-1,16);cx.fillStyle='#fff';cx.font='10px ui-monospace,Menlo,monospace';cx.fillText(fp(S.drag.p),pw+4,y);cx.beginPath();cx.arc(x,y,4,0,7);cx.fill()}
   q('.rcinfo').innerHTML=tool?({long:'Long',short:'Short',chan:'Channel (3 tap)'}[tool])+': cursor swipe se le jao, tap = lagao':'';mine()}
  let mineTxt='';function mine(){const u=DR.filter(d=>!d.bot&&d.t!='chan'),h=u.length?u.map((d,i)=>{const o=outcome(d),pn=pnlOf(d,o.p||d.p0)-(o.r?FEE:0);return `Meri ${d.t=='long'?'LONG':'SHORT'} ${i+1}: ${o.r?(o.r=='TP'?'target laga':'SL laga'):'khula'} <b style="color:${pn<0?'#d32f2f':'#089981'}">${pn>=0?'+':''}${f(pn*500,1)}%</b> (5x, fee ke baad)`}).join('<br>'):'Abhi koi trade nahi lagayi.';if(h!==mineTxt){mineTxt=h;const e=q('.rcmine');if(e)e.innerHTML=h}}
  const HOLD=800,ptr=new Map();let g=null,lastTap=0;
@@ -493,13 +494,13 @@ function rcOpen(tr,done){
   if(ptr.size==1){g={moved:0,axis:x>pw,created:false,id:e.pointerId,fx:null,fy:null,h:null};const h=!tool&&!S.cross?hitH(x,y):null;if(h){g.h=h;g.ox=h.x-x;g.oy=h.y-y}else if(!g.axis&&y<ph&&!S.cross&&!tool){g.tm=setTimeout(()=>{const p=ptr.get(g&&g.id);if(g&&p&&g.moved<9){g.created=true;setCross(p.x,p.y-30)}},HOLD)}}});
  cv.addEventListener('pointermove',e=>{const o=ptr.get(e.pointerId);if(!o||!g)return;const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,dx=x-o.x,dy=y-o.y;
   if(ptr.size==2){const[p1,p2]=[...ptr.values()],od=Math.hypot(p1.x-p2.x,p1.y-p2.y);o.x=x;o.y=y;const[q1,q2]=[...ptr.values()],nd=Math.hypot(q1.x-q2.x,q1.y-q2.y),mx=(q1.x+q2.x)/2,tt=xT(mx);g.moved=99;g.h=null;if(od>0){S.fit=null;S.bw=Math.min(40,Math.max(1.5,S.bw*nd/od));S.r=(pw-mx-S.bw/2)/S.bw-(tEnd+ms/2-tt)/ms;clampR();dirty=true}return}
-  o.x=x;o.y=y;g.moved+=Math.abs(dx)+Math.abs(dy);if(g.h){dragH(DR[sel],g.h.k,x+g.ox,y+g.oy);dirty=true;return}
+  o.x=x;o.y=y;g.moved+=Math.abs(dx)+Math.abs(dy);if(g.h){dragH(DR[sel],g.h.k,x+g.ox,y+g.oy);S.drag={t:xT(x+g.ox),p:P(y+g.oy)};dirty=true;return}
   if(g.axis){S.fit=null;S.ys=Math.min(6,Math.max(.15,S.ys*Math.exp(dy*.006)));dirty=true;return}
   if(S.cross||g.created){if(g.fx===null){[g.fx,g.fy]=crossXY()}g.fx=Math.min(pw,Math.max(0,g.fx+dx));g.fy=Math.min(ph,Math.max(0,g.fy+dy));setCross(g.fx,g.fy);return}
   if(g.moved>8){S.fit=null;S.r-=dx/S.bw;clampR();S.yo+=dy*(hi-lo)/ph;dirty=true}});
  function place(){const c=S.cross;if(!c)return;if(tool=='long'||tool=='short'){const l=tool=='long',p0=c.p,k=p0*0.02;DR.push({t:tool,t0:c.t,p0,w:30*ms,sl:l?p0-k:p0+k,tp:l?p0+2*k:p0-2*k});sel=DR.length-1;setTool(null);S.cross=null;selUI();return}
   pend.push([c.t,c.p]);if(pend.length==3){const[A,B,C]=pend,d={t:'chan',ta:A[0],pa:A[1],tb:B[0],pb:B[1]};d.d=C[1]-lineAt(d,C[0]);if(d.tb===d.ta)d.tb=d.ta+ms;DR.push(d);sel=DR.length-1;pend=[];setTool(null);S.cross=null;selUI()}}
- function up(e){const o=ptr.get(e.pointerId);ptr.delete(e.pointerId);if(g&&g.tm)clearTimeout(g.tm);
+ function up(e){S.drag=null;dirty=true;const o=ptr.get(e.pointerId);ptr.delete(e.pointerId);if(g&&g.tm)clearTimeout(g.tm);
   if(o&&g&&!ptr.size&&g.moved<9&&!g.axis&&!g.created&&!g.h){const n=Date.now(),dbl=n-lastTap<300;lastTap=n;
    if(tool){if(dbl){lastTap=0;setTool(null);S.cross=null}else place()}else if(dbl){lastTap=0;if(S.cross)S.cross=null;else resetView()}else if(S.cross)setCross(o.x,o.y-30);else{const k=hitD(o.x,o.y);sel=k==sel?-1:k;selUI()}dirty=true}
   if(!ptr.size)g=null}
@@ -513,16 +514,17 @@ function rcOpen(tr,done){
  q('.b0').onclick=()=>{nowI=sigI;calc();resetView();dirty=true};q('.b1').onclick=()=>stepN(-1);q('.b2').onclick=()=>stepN(1);
  q('.b3').onclick=()=>{play=!play;q('.b3').textContent=play?'Roko':'Play'};q('.b4').onclick=()=>{sp=sp>=8?1:sp*2;q('.b4').textContent=sp+'x'};
  const tm=setInterval(()=>{if(!alive||!play)return;if(nowI>=M5.length-1){play=0;q('.b3').textContent='Play'}else stepN(Math.max(1,Math.round(sp/2)))},700);
- function setFS(v){fs=v;ov.classList.toggle('fs',v);if(!v){q('.rctb').classList.remove('open');q('.rcpen').classList.remove('on');setTool(null);S.cross=null}setTimeout(()=>{sz();resetView();dirty=true},60)}
+ function setFS(v){fs=v;if(!v){try{screen.orientation.unlock()}catch(e){}try{if(document.fullscreenElement)document.exitFullscreen()}catch(e){}}ov.classList.toggle('fs',v);if(!v){q('.rctb').classList.remove('open');q('.rcpen').classList.remove('on');setTool(null);S.cross=null}setTimeout(()=>{sz();resetView();dirty=true},60)}
  q('.rcexp').onclick=()=>setFS(true);
+ q('.rcrot').onclick=async()=>{try{if(!document.fullscreenElement)await ov.requestFullscreen();const o=screen.orientation;await o.lock(o.type.startsWith('landscape')?'portrait':'landscape')}catch(e){q('.rcinfo').textContent='Phone me auto-rotate ON karke phone ghumao (browser ne lock nahi diya)';setTimeout(()=>q('.rcinfo').textContent='',4000)}};
  /* plan sheet: grip ko neeche/upar kheencho */
  const sh=q('.rcsheet'),gp=q('.rcgrip');let gy=null,gh=0;gp.addEventListener('pointerdown',e=>{gp.setPointerCapture(e.pointerId);gy=e.clientY;gh=sh.getBoundingClientRect().height});
  gp.addEventListener('pointermove',e=>{if(gy===null)return;sh.style.height=Math.max(44,Math.min(innerHeight*.85,gh+gy-e.clientY))+'px'});const gend=()=>{gy=null};gp.addEventListener('pointerup',gend);gp.addEventListener('pointercancel',gend);
  const tf0=tr.tf=='15m'?'15m':'1h';
  function plan(){q('.rcplan').innerHTML=`<h4>Bot ka plan: ${lg?'LONG':'SHORT'} (${tr.tf} chart par setup)</h4>`+WHY.join('<br><br>')+`<h4>Levels</h4><span class="k">Entry</span> ${fp(tr.entry)} &nbsp; <span class="k">SL</span> ${fp(tr.stop)} (${f(rk)}% door, 5x par ~${f(rk*5,0)}% margin) &nbsp; <span class="k">Target</span> ${fp(tr.tp)} (${f(rk*tr.rr)}% door, ${tr.rr}x risk)<br><span class="k">Max 72 ghante; SL aur target saath me lage to SL pehle maana jata hai.</span><h4>Meri trades</h4><div class="rcmine"></div><h4>&nbsp;</h4>`+(rev?`<b>${tr.sym}</b> ${tr.when} | bot ka result: ${(tr.ret*100).toFixed(0)}% (${tr.hit>0?'target':tr.hit<0?'SL':'time khatam'})`:`<button class="rcrv">Naam/date dikhao</button>`);const b=q('.rcrv');if(b)b.onclick=()=>{rev=true;plan();mineTxt='';dirty=true;ttl()};mineTxt=''}
- const ttl=()=>{q('.rctt').textContent='Trade '+tr.id+(rev?' '+tr.sym:'')};
+ const ttl=()=>{q('.rctt').textContent='T'+tr.id+(rev?' '+tr.sym:'')};
  const payload=()=>({dr:DR.filter(d=>!d.bot),tf:tfm,at:nowI,mine:DR.filter(d=>!d.bot&&d.t!='chan').map(d=>{const o=outcome(d);return{side:d.t,entry:d.p0,sl:d.sl,tp:d.tp,res:o.r||'open',pnl5x:+((pnlOf(d,o.p||d.p0)-(o.r?FEE:0))*5).toFixed(4)}}),ts:Date.now()});
- q('.rcsave').onclick=async()=>{const b=q('.rcsave');b.textContent='...';try{const pl=payload();await post('/api/replay_save',{id:tr.id,data:pl});RP.saves=RP.saves||{};RP.saves[tr.id]=pl;b.textContent='Saved';setTimeout(()=>b.textContent='Save',1500)}catch(e){b.textContent='Fail';setTimeout(()=>b.textContent='Save',2000)}};
+ q('.rcsave').onclick=async()=>{const b=q('.rcsave');b.textContent='...';try{const pl=payload();const rs=await post('/api/replay_save',{id:tr.id,data:pl});RP.saves=RP.saves||{};RP.saves[tr.id]=pl;b.textContent=rs.sync=='ok'?'Saved+GH':'Saved';q('.rcinfo').textContent=rs.sync=='ok'?'Save hua, Claude dekh sakta hai':(rs.sync=='no_token'?'Save hua (GitHub token nahi juda: Claude abhi nahi dekh sakta)':'Save hua, GitHub error: '+rs.sync);setTimeout(()=>{b.textContent='Save';q('.rcinfo').textContent=''},3500)}catch(e){b.textContent='Fail';setTimeout(()=>b.textContent='Save',2000)}};
  q('.rcback').onclick=()=>{if(fs){setFS(false);return}alive=false;clearInterval(tm);ro.disconnect();ov.remove();done&&done()};
  ttl();plan();setTF(tfm,true);sz();resetView();setTimeout(()=>{sz();resetView();dirty=true},120);
  (function loop(){if(!alive)return;if(dirty){dirty=false;paint()}requestAnimationFrame(loop)})()}
@@ -531,11 +533,13 @@ async function replay(){setMain('<div class="card">'+loadBox('Trades aa rahe hai
  try{RP.d=await api('/api/replay')}catch(e){setMain('<div class="card bad">'+esc(e.message)+'</div>');return}
  if(!RP.d.trades[0]||!RP.d.trades[0].m5){setMain('<div class="card bad">Naya candle data abhi nahi aaya (lab36 chal raha hai). Thodi der baad dobara kholo.</div>');return}
  try{RP.saves=await api('/api/replay_saves')}catch(e){RP.saves={}}
+ try{RP.tok=(await api('/api/replay_token')).set}catch(e){RP.tok=false}
  const paint=()=>{const h=RP.saves,tot=RP.d.trades.map(t=>h[t.id]&&h[t.id].mine&&h[t.id].mine.length?h[t.id].mine[h[t.id].mine.length-1].pnl5x:null);const done=tot.filter(x=>x!==null);
   setMain(`<div class="card"><h3>Replay</h3><small>Bot ke pehle 10 trade (naye 50 coin, aakhri 30 din, real candles). Naam chhupa hai. Trade kholo: aadhe chart par bot ka plan, neeche plan (swipe se bada), zoom button se poora chart, pencil se tools. Save dabao to result server par save hota hai.</small></div>`+
   RP.d.trades.map(t=>`<div class="card"><div class="row"><div class="grow"><b>Trade ${t.id}</b> <small>${t.tf} chart</small>${tot[t.id-1]!==null?`<br><small>Meri: ${(tot[t.id-1]*100).toFixed(0)}% | Bot: ${(t.ret*100).toFixed(0)}% (margin par, 5x, fee ke baad)</small>`:''}</div><button class="b p" data-i="${t.id-1}">Kholo</button></div></div>`).join('')+
-  `<div class="card"><b>Mera hisab</b><br><small>${done.length?'Meri total: '+(done.reduce((a,x)=>a+x,0)*100).toFixed(0)+'% | Bot (wahi trade): '+(RP.d.trades.reduce((a,t,i)=>a+(tot[i]!==null?t.ret:0),0)*100).toFixed(0)+'% | '+done.length+' trade':'Abhi koi saved trade nahi.'}</small><br><button class="b" id="rpdl" style="margin-top:8px">Saved result download (JSON)</button></div>`);
+  `<div class="card"><b>Mera hisab</b><br><small>${done.length?'Meri total: '+(done.reduce((a,x)=>a+x,0)*100).toFixed(0)+'% | Bot (wahi trade): '+(RP.d.trades.reduce((a,t,i)=>a+(tot[i]!==null?t.ret:0),0)*100).toFixed(0)+'% | '+done.length+' trade':'Abhi koi saved trade nahi.'}</small><br><button class="b" id="rpdl" style="margin-top:8px">Saved result download (JSON)</button></div><div class="card"><b>Claude ko result dikhao (GitHub)</b><br><small>${RP.tok?'Token juda hua hai. Save dabate hi result GitHub ki replay-saves branch par jaata hai, jise Claude padh sakta hai. Main branch nahi chhuti.':'Ek baar GitHub token daalo (sirf rotedo/Softer repo, Contents: Read and write). Phir Save dabate hi result Claude ko mil jaayega.'}</small><br><input id="rptok" type="password" placeholder="github_pat_..." style="width:100%;margin-top:6px"><button class="b" id="rptk" style="margin-top:6px">Token save karo</button></div>`);
   document.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>rcOpen(RP.d.trades[+b.dataset.i],paint));
+  $('#rptk').onclick=async()=>{const v=$('#rptok').value.trim();if(!v)return;try{await post('/api/replay_token',{token:v});RP.tok=true;paint()}catch(e){alert(e.message)}};
   $('#rpdl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(RP.saves,null,1)],{type:'application/json'}));a.download='replay_saved.json';a.click()}};paint()}
 
 /* ---------------- Lab results ---------------- */

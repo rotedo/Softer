@@ -303,7 +303,13 @@ def handle(method, path, headers, body, client_ip="?"):
             cur = _j.loads(store.kv_get("replay_saves", "{}") or "{}")
             cur[str(data.get("id"))] = data.get("data") or {}
             store.kv_set("replay_saves", _j.dumps(cur, separators=(",", ":")))
-            return _r(200, {"ok": True, "n": len(cur)})
+            import replay_sync
+            return _r(200, {"ok": True, "n": len(cur), "sync": replay_sync.push(_j.dumps(cur, indent=1))})
+        if p == "/api/replay_token":
+            if method == "POST":
+                store.kv_set("gh_token", str(data.get("token", "")).strip())
+                return _r(200, {"ok": True})
+            return _r(200, {"set": bool(store.kv_get("gh_token", ""))})
         if p == "/api/lab":
             pass  # os, re are imported at the top of this file
             d = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lab_results")
