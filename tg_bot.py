@@ -6,6 +6,7 @@ The server (not the phone) runs 24/7, so this is the real "background" mode: sen
 """
 import json, logging, threading, time, urllib.error, urllib.parse, urllib.request
 import archive
+import tg_inbox
 
 HELP = ("Hi. Ask me anything about the market:\n"
         "• which meme coins are RSI overbought\n• 1h rsi oversold\n• BTC levels today\n"
@@ -58,11 +59,20 @@ def _loop():
             bad += 1
             time.sleep(min(60, 5 * bad))
             continue
+        saved = 0
         for u in ups:
             offset = u["update_id"] + 1
             m = u.get("message") or {}
-            if str((m.get("chat") or {}).get("id")) != str(chat) or not m.get("text"):
-                continue  # strangers and non-text messages are ignored
+            if str((m.get("chat") or {}).get("id")) != str(chat):
+                continue  # strangers are ignored
+            if tg_inbox.wants(m):  # forwarded messages / photos are kept for Claude (GitHub branch tg-inbox), not answered by AI
+                try:
+                    saved += 1 if tg_inbox.add(m) else 0
+                except Exception as e:
+                    logging.warning("tg inbox add failed: %s", e)
+                continue
+            if not m.get("text"):
+                continue
             try:
                 _send(token, chat, answer(m["text"]))
             except Exception as e:
@@ -72,6 +82,13 @@ def _loop():
                 except Exception:
                     pass
 
+        if saved:
+            try:
+                _send(token, chat, f"Saved {saved} forwarded message(s). Total in the inbox: {tg_inbox.count()}. They are copied to GitHub within a minute so Claude can read them.")
+            except Exception:
+                pass
+
 
 def start():
+    tg_inbox.start()
     threading.Thread(target=_loop, daemon=True, name="tg-bot").start()
