@@ -565,11 +565,22 @@ function s10Paint(d){const e=$('#s10');if(!e)return;const l=d.last,px=v=>+v.toPr
  $('#s10go').onclick=async()=>{s10Paint(await post('/api/setups10',{scan:true}));setTimeout(s10Load,2000)}}
 async function s10Load(){if(TAB!='lab')return;try{const d=await api('/api/setups10');if(TAB!='lab')return;s10Paint(d);if(d.run.running)TIMER=setTimeout(s10Load,5000)}catch(e){if($('#s10'))$('#s10').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}}
 async function lab(){
- setMain('<div id="s10"></div><div id="lf">'+skRows(4)+'</div>');s10Load();
- try{const d=await api('/api/lab');if(TAB!='lab')return;
-  $('#lf').innerHTML=`<div class="card"><h3>Backtest results</h3><small>Real data par chale test. Naya sabse upar. Padhne ke liye tap karo.</small>${d.files.map(f=>`<div class="al" data-lf="${esc(f.name)}" style="cursor:pointer"><b class="grow">${esc(f.name.replace('.md',''))}</b><small>${tm(f.mtime)}</small></div>`).join('')||'<div class="dim">No results yet.</div>'}</div><div id="lt"></div>`;
-  document.querySelectorAll('[data-lf]').forEach(el=>el.onclick=async()=>{$('#lt').innerHTML='<div class="card">'+loadBox('')+'</div>';try{const r=await api('/api/lab?f='+encodeURIComponent(el.dataset.lf));$('#lt').innerHTML='<div class="card">'+mdh(r.text)+'</div>';$('#lt').scrollIntoView({behavior:'smooth'})}catch(e){$('#lt').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}})
- }catch(e){if($('#lf'))$('#lf').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}}
+ setMain('<div id="lv">'+skRows(4)+'</div>');labLive(true)}
+let LABOPEN=null;
+async function labShow(b,f){const e=$('#lt');if(!e)return;LABOPEN=[b,f];e.innerHTML='<div class="card">'+loadBox('')+'</div>';
+ try{const r=await api('/api/lab_live?b='+encodeURIComponent(b)+'&f='+encodeURIComponent(f));e.innerHTML='<div class="card"><small>'+esc(b)+' / '+esc(f)+'</small>'+mdh(r.text)+'</div>'}catch(x){e.innerHTML='<div class="card bad">'+esc(x.message)+'</div>'}}
+async function labLive(first){if(TAB!='lab')return;
+ try{const d=await api('/api/lab_live');if(TAB!='lab')return;
+  if(d.error){$('#lv').innerHTML='<div class="card"><h3>Lab results</h3><small>'+(d.error=='no_token'?'Results load automatically from GitHub. Add the GitHub token once in Settings.':esc(d.error))+'</small></div>';return}
+  const st=r=>!r?['no run','']:r.status!='completed'?['running','warn']:r.conclusion=='success'?['done','up']:r.conclusion=='cancelled'?['cancelled','dim']:['failed','dn'];
+  const labs=d.labs,run=labs.some(l=>l.run&&l.run.status!='completed');
+  $('#lv').innerHTML='<div class="card"><h3>Lab results</h3><small>Latest test runs on GitHub. This page refreshes itself'+(run?' (a test is running now)':'')+'. The newest finished result is shown below automatically.</small>'
+   +labs.map(l=>{const t=st(l.run);return '<div class="al"><b class="grow">'+esc(l.b)+' <small>'+esc(l.run?l.run.title.replace(/^lab\d+: /,''):'')+'</small></b><span class="pill '+t[1]+'">'+t[0]+'</span>'+(l.run?'<small> '+ago(Date.parse(l.run.at)/1000)+' pehle</small>':'')+'</div>'+(l.files.length?'<div style="margin:0 0 6px 8px">'+l.files.map(f=>'<a data-lb="'+l.b+'" data-lf="'+esc(f)+'" style="margin-right:12px;font-size:13px;cursor:pointer;text-decoration:underline">'+esc(f.replace('.md',''))+'</a>').join('')+'</div>':'')}).join('')+'</div><div id="lt"></div>';
+  document.querySelectorAll('[data-lb]').forEach(el=>el.onclick=()=>labShow(el.dataset.lb,el.dataset.lf));
+  if(!LABOPEN){const n=labs.find(l=>l.files.length&&l.run&&l.run.status=='completed')||labs.find(l=>l.files.length);if(n)LABOPEN=[n.b,n.files[0]]}
+  if(LABOPEN)labShow(LABOPEN[0],LABOPEN[1]);
+  clearTimeout(TIMER);TIMER=setTimeout(()=>labLive(false),run?30000:90000)
+ }catch(e){if($('#lv'))$('#lv').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}}
 
 /* ---------------- 24h Alert Inbox ---------------- */
 function inbox(){

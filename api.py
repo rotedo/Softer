@@ -310,6 +310,13 @@ def handle(method, path, headers, body, client_ip="?"):
                 store.kv_set("gh_token", str(data.get("token", "")).strip())
                 return _r(200, {"ok": True})
             return _r(200, {"set": bool(store.kv_get("gh_token", ""))})
+        if p == "/api/lab_live":  # newest labNN branches + their Actions run + result files (GitHub, token from Settings)
+            import lab_live
+            b, f = _q(qs, "b", ""), _q(qs, "f", "")
+            if b and f:
+                t = lab_live.text(b, f)
+                return _r(200, {"text": t}) if t else _r(404, {"error": "not found"})
+            return _r(200, lab_live.listing())
         if p == "/api/lab":
             pass  # os, re are imported at the top of this file
             d = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lab_results")
