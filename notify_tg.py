@@ -48,9 +48,10 @@ def status():
     try:
         last = json.loads(store.kv_get("notify_last", "{}") or "{}")
         hb = json.loads(store.kv_get("unusual_hb", "{}") or "{}")
+        bot = json.loads(store.kv_get("tg_bot_hb", "{}") or "{}")
     except Exception:
-        last, hb = {}, {}
-    return {"last": last, "loop": hb}
+        last, hb, bot = {}, {}, {}
+    return {"last": last, "loop": hb, "bot": bot}
 
 
 def send(kind, text):

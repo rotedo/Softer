@@ -7,15 +7,16 @@ The server (not the phone) runs 24/7, so this is the real "background" mode: sen
 import json, logging, threading, time, urllib.error, urllib.parse, urllib.request
 import archive
 import tg_inbox
+import store
 
 HELP = ("Hi. Ask me anything about the market:\n"
         "• which meme coins are RSI overbought\n• 1h rsi oversold\n• BTC levels today\n"
         "RSI answers are instant (no AI). Other questions use your AI key.")
 
 
-def _api(token, method, timeout=60, **params):
+def _api(token, method, wait=60, **params):  # NOTE: the HTTP wait must not be called "timeout": getUpdates itself takes a `timeout` parameter (this clash made the listener fail every time)
     req = urllib.request.Request(f"https://api.telegram.org/bot{token}/{method}", urllib.parse.urlencode(params).encode())
-    return json.load(urllib.request.urlopen(req, timeout=timeout))
+    return json.load(urllib.request.urlopen(req, timeout=wait))
 
 
 def _send(token, chat, text):
@@ -37,6 +38,14 @@ def answer(text):
     return agents.chat("BTCUSDT", t, None, "15m").get("answer") or "No answer."
 
 
+def _hb(err="", n=0):
+    """heartbeat shown in Settings: is the bot listening, and the last error (so a silent bot is visible)"""
+    try:
+        store.kv_set("tg_bot_hb", json.dumps({"ts": int(time.time()), "err": err, "n": n}))
+    except Exception:
+        pass
+
+
 def _loop():
     offset, bad = None, 0
     while True:
@@ -50,13 +59,21 @@ def _loop():
                 params["offset"] = offset
             ups = _api(token, "getUpdates", 65, **params).get("result", [])
             bad = 0
-        except urllib.error.HTTPError as e:  # 409 = another program is polling the same bot, 401 = wrong token
+            _hb("", len(ups))
+        except urllib.error.HTTPError as e:  # 409 = another program is polling the same bot (or a webhook is set), 401 = wrong token
             bad += 1
             logging.warning("telegram bot: HTTP %s", e.code)
+            _hb("HTTP %s from Telegram%s" % (e.code, " (another program is using this bot, or a webhook is set)" if e.code == 409 else ""))
+            if e.code == 409:
+                try:
+                    _api(token, "deleteWebhook", 15)  # a leftover webhook blocks getUpdates; removing it is harmless for sending alerts
+                except Exception:
+                    pass
             time.sleep(min(300, 30 * bad))
             continue
         except Exception as e:
             bad += 1
+            _hb("%s: %s" % (type(e).__name__, str(e)[:100]))
             time.sleep(min(60, 5 * bad))
             continue
         saved = 0
