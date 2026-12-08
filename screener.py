@@ -159,10 +159,31 @@ def cfg():
     return base | got | {"spike": base["spike"] | (got.get("spike") or {})}
 
 
+WIDE_MIN_Q24, WIDE_MAX = 1_000_000, 150
+
+
+def wide():
+    """every CoinDCX futures coin with at least $1M traded in 24h (top 150 by volume) + the strict Tier 1 list.
+    The strict Tier 1 filter (a Rs 10 lakh market order slipping 10 bps or less) passes only ~4 coins, so scripts used to watch almost nothing."""
+    out = [t["sym"] for t in a.tier1()]
+    try:
+        import market_live
+        rows = [r for r in market_live.view()["rows"] if (r.get("q24") or 0) >= WIDE_MIN_Q24]
+        rows.sort(key=lambda r: -r["q24"])
+        for r in rows[:WIDE_MAX]:
+            sym = str(r["sym"]) + "USDT"
+            if sym not in out:
+                out.append(sym)
+    except Exception:
+        pass
+    return out
+
+
 def universe():
-    """coins the screener watches. tier1 = only your liquidity filter (CoinDCX depth scan); tier2 = also needs a big recent range"""
-    rows = a.tiers() if cfg().get("universe") == "tier2" else a.tier1()
-    return [t["sym"] for t in rows]
+    """coins the screener watches. default (wide) = every CoinDCX futures coin with $1M+ daily volume; tier2 = Tier 1 coins that also have a big recent range"""
+    if cfg().get("universe") == "tier2":
+        return [t["sym"] for t in a.tiers()]
+    return wide()
 
 
 def _uni(v):
@@ -275,7 +296,7 @@ def run_once():
                 t2 = [t["sym"] for t in a.tiers() if t.get("tier") == 2]
             mine = t2
         elif sc.get("uni") == "all":
-            mine = [t["sym"] for t in a.tiers()]
+            mine = wide()
         for tf in _tfs(sc["tf"]) or ["15m"]:
             for sym in mine:
                 try:

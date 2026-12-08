@@ -16,13 +16,15 @@ def fake_bundle(sym, tf, n):
 S.a.bundle = fake_bundle
 S.a.tier1 = lambda: [{"sym": "AAAUSDT"}, {"sym": "BBBUSDT"}]
 S.a.tiers = S.a.tier1
+import market_live
+market_live.view = lambda: {"rows": [{"sym": "AAA", "q24": 5e6}, {"sym": "BIG", "q24": 9e6}, {"sym": "TINY", "q24": 1e4}]}  # wide universe = tier 1 + coins with $1M+ daily volume
 S.bt.run_code = lambda code, cs, f: [0] * (len(cs) - 2) + [1, 0]
 S.bt.features = lambda cs: {}
 archive.tg_message = lambda m: {"ok": True}
 store.scripts_set([{"id": 1, "name": "T", "tf": "15m", "on": True, "uni": "", "code": "x"}])
-S.PRESETS.clear(); store.kv_set("presets_renko_v1", True)
+S.PRESETS.clear(); store.kv_set("presets_renko_v1", True); store.kv_set("presets_unlock_v1", True)
 
-S.run_once(); assert sorted(set(CALLED)) == ["AAAUSDT", "BBBUSDT"], "no coins added -> all coins"
+S.run_once(); assert sorted(set(CALLED)) == ["AAAUSDT", "BBBUSDT", "BIGUSDT"], "no coins added -> all liquid coins (tier 1 + $1M volume, not the tiny one)"
 CALLED.clear(); S.SENT.clear()
 sc = S.scripts(); sc[0]["coins"] = S._coins("pepe, wif"); store.scripts_set(sc)
 S.run_once(); assert sorted(set(CALLED)) == ["PEPEUSDT", "WIFUSDT"], CALLED
