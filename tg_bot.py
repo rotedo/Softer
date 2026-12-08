@@ -101,7 +101,9 @@ def _loop():
 
         if saved:
             try:
-                _send(token, chat, f"Saved {saved} forwarded message(s). Total in the inbox: {tg_inbox.count()}. They are copied to GitHub within a minute so Claude can read them.")
+                res = tg_inbox.flush(token)  # copy to GitHub right now so the result is visible here
+                note = "copied to GitHub, Claude can read them" if res == "ok" else ("GitHub token missing: add it in Settings" if res == "no_token" else "NOT copied to GitHub: " + res)
+                _send(token, chat, f"Saved {saved} forwarded message(s). Total in the inbox: {tg_inbox.count()}. {note}.")
             except Exception:
                 pass
 
