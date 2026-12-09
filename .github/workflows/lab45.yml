@@ -1,0 +1,28 @@
+name: lab45
+# Renko strategy test. Runs on branch lab45 only, never touches main (the server is not restarted)
+on:
+  push:
+    branches: ["lab45"]
+    paths: ["lab45.trigger"]
+permissions:
+  contents: write
+jobs:
+  study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Study
+        run: |
+          pip install numpy websockets
+          python -u lab45.py
+      - name: Save result
+        run: |
+          git config user.name "lab45"
+          git config user.email "lab45@users.noreply.github.com"
+          git add lab_results
+          git commit -m "lab45 result" || exit 0
+          git push origin HEAD:lab45
