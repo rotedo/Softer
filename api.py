@@ -289,22 +289,6 @@ def handle(method, path, headers, body, client_ip="?"):
                 except (TypeError, ValueError):
                     return _r(400, {"error": "bad value"})
             return _r(200, setups10.state())
-        if p == "/api/replay":  # replay page: lab_results/replay_trades.json (made by lab35)
-            f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lab_results", "replay_trades.json")
-            if not os.path.isfile(f):
-                return _r(404, {"error": "replay data is not available yet"})
-            import json as _j
-            return _r(200, _j.load(open(f, encoding="utf-8")))
-        if p == "/api/replay_saves":  # results saved from the replay chart (kept on this server)
-            import json as _j
-            return _r(200, _j.loads(store.kv_get("replay_saves", "{}") or "{}"))
-        if p == "/api/replay_save" and method == "POST":
-            import json as _j
-            cur = _j.loads(store.kv_get("replay_saves", "{}") or "{}")
-            cur[str(data.get("id"))] = data.get("data") or {}
-            store.kv_set("replay_saves", _j.dumps(cur, separators=(",", ":")))
-            import replay_sync
-            return _r(200, {"ok": True, "n": len(cur), "sync": replay_sync.push(_j.dumps(cur, indent=1))})
         if p == "/api/replay_token":
             if method == "POST":
                 store.kv_set("gh_token", str(data.get("token", "")).strip())
@@ -366,19 +350,6 @@ def handle(method, path, headers, body, client_ip="?"):
         if p == "/api/unusual/stats":
             import unusual_log
             return _r(200, unusual_log.summary(_q(qs, "win", 20, float)))
-        if p == "/api/calls":  # check a signal group's calls on real candles (calls_log.py)
-            import calls_log
-            try:
-                if method == "POST" and data.get("delete"):
-                    calls_log.delete(data["delete"])
-                elif method == "POST":
-                    calls_log.add(data.get("sym"), data.get("side"), data.get("entry"), [data.get("tp1"), data.get("tp2"), data.get("tp3")], data.get("sl"), data.get("ts"), data.get("grp", ""), data.get("note", ""))
-                    calls_log.refresh()
-                else:
-                    threading.Thread(target=calls_log.refresh, daemon=True).start()
-            except (ValueError, TypeError) as e:
-                return _r(400, {"error": str(e)})
-            return _r(200, calls_log.listing())
         if p == "/api/notify/prefs":
             import notify_tg
             if method == "POST":

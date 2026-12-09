@@ -48,6 +48,11 @@ t3.micro Sydney, Elastic IP 52.65.195.181 attached, credit mode Standard, termin
 - Renko brick board was built and REMOVED (owner disliked it). Draw pad is bigger with a straight-line tool. Narratives fall back to last saved list when CoinGecko refuses (owner's exact error not seen: ask screenshot).
 
 ## 8-9 Dec 2026 update (NEWEST, read this first)
+### 9 Dec evening (NEWEST)
+- REMOVED at owner's request: Replay page, Telegram forward inbox (tg_inbox, replay_sync, replay branches idea), Group calls check page. Telegram group idea is dropped completely. /api/replay_token stays only as the GitHub token for the Lab results page.
+- lab45 (branch lab45, lab45.py, trigger lab45.trigger): owner's RENKO strategy on 15m and 1h, last 30 days, real CoinDCX candles, Rs1000 at 5x: reversal and pullback bricks, SL below last opposite brick, exits swing/2R/next opposite brick, volume/pin confirmation, 1-day counter-trend rule (against daily trend only on 15m). Honest split group A/B. Result: lab_results/renko_test.md on branch lab45 (read with git fetch origin lab45; git show FETCH_HEAD:lab_results/renko_test.md). News/narrative reasons cannot be tested for the past.
+- Open: owner wants his Telegram likes/reactions on bot messages to register: ask exactly what a like should do (tick in Alert Inbox?).
+
 ### How to talk to Ayush (more rules learned this week)
 - SHORT Hinglish, tables for numbers, end with 2-4 short questions. He is often tired/frustrated: do NOT repeat questions he already answered, do NOT block the chat with long waits (he interrupted twice), do the work and report. When he says "सब हटाओ / छोड़ो" he means drop that idea completely (he did this for the Twitter/Telegram-news idea and for half-candle issue).
 - Be honest: he asked many times why his bots lose while others' win. Answer given: bot takes every signal blindly, he picks by eye; survivorship bias in what he sees. Never promise 1000%/month.

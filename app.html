@@ -146,7 +146,7 @@ const MIC='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="c
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const IC={home:'<path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/>',board:'<path d="M5 20V11M12 20V4M19 20v-6"/>',flow:'<path d="M4 7h11l-3-3M20 17H9l3 3"/>',narr:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/>',ai:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 17v4M17 19h4"/>',scripts:'<path d="M8 6l-5 6 5 6M16 6l5 6-5 6"/>',pump:'<path d="M3 12h4l3-7 4 14 3-7h4"/>',inbox:'<path d="M4 13l2-8h12l2 8v6H4zM4 13h5l1 2h4l1-2h5"/>',scan:'<path d="M3 17c3-8 5 2 9-5s5 2 9-6"/>',lab:'<path d="M9 3v6L4 19a1.5 1.5 0 001.3 2h13.4a1.5 1.5 0 001.3-2L15 9V3M8 3h8"/>',settings:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',warn:'<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>'};
 const ico=(n,z)=>'<svg class="ico" width="'+(z||20)+'" height="'+(z||20)+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+IC[n]+'</svg>';
-const NAV=[['home','home','Dashboard'],['board','board','Market board'],['flow','flow','Money flow'],['scan','scan','Pattern screener'],['pa','scan','Price action'],['drange','board','Daily Range'],['narr','narr','Narratives'],['unusual','scan','Unusual coins'],['sigrec','scan','Signal record'],['calls','scan','Group calls check'],['ai','ai','AI'],['scripts','scripts','Scripts'],['pump','pump','Pump system'],['inbox','inbox','Alert Inbox'],['lab','lab','Lab results'],['research','scan','Pump Research'],['replay','scan','Replay (candle by candle)'],['settings','settings','Settings']];
+const NAV=[['home','home','Dashboard'],['board','board','Market board'],['flow','flow','Money flow'],['scan','scan','Pattern screener'],['pa','scan','Price action'],['drange','board','Daily Range'],['narr','narr','Narratives'],['unusual','scan','Unusual coins'],['sigrec','scan','Signal record'],['ai','ai','AI'],['scripts','scripts','Scripts'],['pump','pump','Pump system'],['inbox','inbox','Alert Inbox'],['lab','lab','Lab results'],['research','scan','Pump Research'],['settings','settings','Settings']];
 let TAB='home',HIST=[],TIMER=null,EDIT=null,NSORT='hot';
 async function api(p,o={}){const r=await fetch(p,Object.assign({credentials:'same-origin',headers:{}},o));
   if(r.status===401){login();throw new Error('login required')}
@@ -180,7 +180,7 @@ function drawerPaint(){$('#dm').innerHTML=NAV.map(n=>`<button class="opt ${n[0]=
 function setMain(h){const m=$('#m');m.innerHTML=h;m.classList.remove('enter');void m.offsetWidth;m.classList.add('enter');m.scrollTop=0}
 function show(t){clearInterval(TIMER);busy(0);
  TAB=t;$('#title').textContent=NAV.find(n=>n[0]==t)[2];drawerPaint();
- ({home,board,flow,scan,pa,drange,narr,ai,scripts,pump,inbox,lab,research,replay,unusual,sigrec,calls,settings})[t]();ageLine(t)}
+ ({home,board,flow,scan,pa,drange,narr,ai,scripts,pump,inbox,lab,research,unusual,sigrec,settings})[t]();ageLine(t)}
 const AGEK={narr:[['narratives','Narratives'],['narr_coins','Coins match']],board:[['board','Board']],flow:[['board','Board']],unusual:[['board','Board']]};
 let AGET=0;
 function ageLine(t){clearInterval(AGET);if(!AGEK[t])return;const paint=async()=>{if(TAB!=t)return;try{const a=await api('/api/ages');const m=$('#m');if(!m||TAB!=t)return;let e=$('#agel');if(!e){e=document.createElement('div');e.id='agel';e.style.cssText='font-size:12px;opacity:.75;padding:2px 4px 6px';m.insertBefore(e,m.firstChild)}
@@ -388,166 +388,6 @@ const tfr=()=>{$('#stf').innerHTML=allTf().map(t=>`<button data-tf="${t[0]}" cla
    document.querySelectorAll('canvas.lm').forEach(c=>mini(c,r.rows[+c.dataset.i].mini))
   }catch(e){$('#sres').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}}}
 
-
-/* ---------------- Replay: bot ke 10 trade (half-screen chart + plan, zoom = full chart, pencil = tools) ---------------- */
-(function(){const st=document.createElement('style');st.textContent=`.rcov{position:fixed;inset:0;z-index:9999;background:#fff;color:#111;display:flex;flex-direction:column;font:13px system-ui,sans-serif;-webkit-user-select:none;user-select:none;padding-top:env(safe-area-inset-top,0)}
-.rch{display:flex;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid #e1e4ea}.rch button{height:38px;border:1px solid #d5d9e0;border-radius:10px;background:#fff;font:600 13px system-ui;padding:0 10px}.rch .rcback{width:42px;font-size:22px;padding:0}.rch .rcpen,.rch .rcrot{width:42px;font-size:19px;padding:0;display:none}.rcov.fs .rcpen,.rcov.fs .rcrot{display:block}@media (orientation:landscape){.rcov.fs .rch{padding:2px 8px}.rcov.fs .rcbar{padding:2px 8px}.rcov.fs .rcbar button{height:30px}}.rcpen.on,.rctf .on{background:#dbe5ff!important;border-color:#2962ff!important;color:#2962ff}
-.rctt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rctf{display:flex;gap:4px}.rctf button{height:34px;padding:0 8px}
-.rcw{flex:1;min-height:120px;position:relative;touch-action:none}.rcw canvas{display:block;width:100%;height:100%;touch-action:none}.rcinfo{position:absolute;left:8px;top:4px;font:11px ui-monospace,Menlo,monospace;color:#2962ff;pointer-events:none}
-.rctb{position:absolute;left:0;top:0;bottom:0;width:62px;background:#fff;border-right:1px solid #d5d9e0;display:none;flex-direction:column;gap:8px;padding:8px 8px;z-index:3;box-shadow:2px 0 8px rgba(0,0,0,.08)}.rctb.open{display:flex}
-.rctb button{width:46px;height:46px;border:1px solid #d5d9e0;border-radius:8px;background:#fff;font:700 11px system-ui;color:#333;line-height:1.1}.rctb button.on{background:#dbe5ff;border-color:#2962ff;color:#2962ff}
-.rcsel{position:absolute;right:66px;top:6px;display:none;gap:6px;z-index:3;background:#fff;border:1px solid #d5d9e0;border-radius:8px;padding:5px}.rcsel button{height:34px;padding:0 12px;border:0;border-radius:6px;background:#f1f3f7;font:600 13px system-ui}.rcsel .del{background:#fde4e6;color:#c62828}
-.rcexp{position:absolute;right:6px;bottom:24px;width:40px;height:40px;border:1px solid #d5d9e0;border-radius:10px;background:rgba(255,255,255,.92);font-size:20px;z-index:2}.rcov.fs .rcexp{display:none}
-.rcbar{display:flex;gap:6px;padding:6px 8px;border-top:1px solid #e1e4ea}.rcbar button{flex:1;height:38px;border:1px solid #d5d9e0;border-radius:8px;background:#fff;font:600 12px system-ui}.rcbar .p{background:#2962ff;color:#fff;border-color:#2962ff}
-.rcsheet{display:flex;flex-direction:column;height:42vh;border-top:1px solid #d5d9e0;border-radius:16px 16px 0 0;box-shadow:0 -4px 14px rgba(0,0,0,.08);background:#fff}.rcov.fs .rcsheet{display:none}
-.rcgrip{height:26px;display:flex;align-items:center;justify-content:center;touch-action:none}.rcgrip i{width:44px;height:5px;border-radius:3px;background:#c4c9d2}
-.rcplan{flex:1;overflow:auto;padding:2px 14px calc(14px + env(safe-area-inset-bottom,0));font-size:13px;line-height:1.5}.rcplan h4{margin:8px 0 2px;font-size:13px}.rcplan .k{color:#666}.rcplan button{height:34px;padding:0 12px;border:1px solid #d5d9e0;border-radius:8px;background:#fff;font:600 12px system-ui}`;document.head.appendChild(st)})();
-function rcOpen(tr,done){
- const ov=document.createElement('div');ov.className='rcov';
- ov.innerHTML=`<div class="rch"><button class="rcback">&#8592;</button><button class="rcpen">&#9998;</button><button class="rcrot">&#10227;</button><b class="rctt"></b><span class="rctf"><button data-m="5">5m</button><button data-m="15">15m</button><button data-m="60">1h</button><button data-m="240">4h</button></span><button class="rcsave">Save</button></div>
- <div class="rcw"><canvas></canvas><div class="rcinfo"></div><div class="rctb"><button data-t="long">Long</button><button data-t="short">Short</button><button data-t="chan">Channel</button></div><div class="rcsel"><button class="del">Delete</button><button class="ok">Done</button></div><button class="rcexp">&#x26F6;</button></div>
- <div class="rcbar"><button class="b0">|&lt; Signal</button><button class="b1">&lt;</button><button class="p b2">Next candle &gt;</button><button class="b3">Play</button><button class="b4">1x</button></div>
- <div class="rcsheet"><div class="rcgrip"><i></i></div><div class="rcplan"></div></div>`;
- document.body.appendChild(ov);const q=s=>ov.querySelector(s);
- const UP='#089981',DN='#f23645',MU='#555',BL='#2962ff',FEE=0.0036;
- const f=(x,d=2)=>Number(x).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
- const fp=p=>p>=100?f(p,2):p>=1?f(p,4):(+p.toPrecision(4)).toString();
- const M5=tr.m5.map(b=>({t:b[0],o:b[1],h:b[2],l:b[3],c:b[4]}));let sigI=M5.findIndex(k=>k.t+300000===tr.sig);if(sigI<0)sigI=M5.findIndex(k=>k.t+300000>=tr.sig);
- let nowI=sigI,rev=false,tfm=tr.tf=='15m'?15:60,fs=false;const minI=Math.max(0,sigI-288);
- const CC={};function build(m){if(CC[m])return CC[m];const ms=m*60000,n5=m/5,out=[];let cur=null;
-  M5.forEach((k,i)=>{const key=Math.floor(k.t/ms);if(!cur||cur.key!==key){if(cur&&cur.n===n5)out.push(cur);cur={key,t:key*ms,o:k.o,h:k.h,l:k.l,c:k.c,n:1,last:i}}else{cur.h=Math.max(cur.h,k.h);cur.l=Math.min(cur.l,k.l);cur.c=k.c;cur.n++;cur.last=i}});
-  if(cur&&cur.n===n5)out.push(cur);return CC[m]=out}
- let CS=[],ms=60000,VN=0,tEnd=0;
- function setTF(m,keepView){tfm=m;ms=m*60000;CS=build(m);calc();ov.querySelectorAll('.rctf button').forEach(b=>b.classList.toggle('on',+b.dataset.m===m));if(!keepView)resetView();dirty=true}
- function calc(){let lo=0,hi=CS.length;while(lo<hi){const mid=(lo+hi)>>1;if(CS[mid].last<=nowI)lo=mid+1;else hi=mid}VN=lo;tEnd=VN?CS[VN-1].t:0}
- const lg=tr.side=='LONG',dd=lg?1:-1;
- /* ---- bot ke nishan (simple): level ka dabba + label, ya trendline ---- */
- const ANN=[],WHY=[];
- if(tr.marks){const COL={fvg:'#2962ff',ifvg:'#7b1fa2',ob:'#00897b',breaker:'#6d4c41',sr:'#607d8b',flip:'#ef6c00',ote:'#c79100',sweep:'#d81b60',pdl:'#d81b60',discount:'#546e7a',bos:'#2e7d32',mss:'#c62828',cisd:'#00838f',trendline:'#ff9800'},
-   LB={fvg:'FVG',ifvg:'IFVG (inverse FVG)',ob:lg?'Bullish order block':'Bearish order block',breaker:lg?'Breaker block (support)':'Breaker block (resistance)',sr:lg?'Support':'Resistance',flip:lg?'Resistance -> Support (flip)':'Support -> Resistance (flip)',ote:'OTE zone 62-79%',sweep:lg?'Sell-side liquidity swept':'Buy-side liquidity swept',pdl:lg?'Previous day low swept':'Previous day high swept',discount:lg?'50% level (price in discount)':'50% level (price in premium)',bos:'BOS (break of structure)',mss:'MSS / CHoCH',cisd:'CISD',trendline:'Trendline'};
-  const pri=tr.marks.filter(m=>m[1]==tr.setup).slice(-1),conf=tr.marks.filter(m=>['sweep','mss','bos','cisd'].includes(m[1])&&m[1]!=tr.setup).slice(-1),MK=pri.length?pri.concat(conf):tr.marks.slice(0,2);
-  WHY.unshift('<b>On the chart:</b> '+MK.map(m=>LB[m[1]]||m[1]).join(' + ')+'. Only the main setup and one confirmation are drawn so the chart stays readable; every other concept is explained in the text below.');
-  MK.forEach(([k,tg,t0,t1,lo,hi])=>{const c=COL[tg]||'#787878',x=LB[tg]||tg;if(k=='zone')ANN.push({t:'box',t0,t1,p0:Math.min(lo,hi),p1:Math.max(lo,hi),x,c});else if(k=='line')ANN.push({t:'line',t0,t1,p:lo,x,c});else ANN.push({t:'tl',a:[t0,lo],b:[t1,hi],x,c})});
-  (tr.why||[]).forEach(w=>WHY.push(w))}else{const m=tr.tf=='15m'?15:60,A=build(m),I=A.findIndex(c=>c.last===sigI),K=3,mm=m*60000;
-  if(I>20){const atr=A.slice(I-14,I).reduce((a,x)=>a+x.h-x.l,0)/14,pv=[[],[]];
-   for(let j=K;j<=I-K;j++){let hh=true,ll=true;for(let k=j-K;k<=j+K;k++){if(A[k].h>A[j].h)hh=false;if(A[k].l<A[j].l)ll=false}if(hh)pv[0].push([j,A[j].h]);if(ll)pv[1].push([j,A[j].l])}
-   const sup=lg?pv[1]:pv[0],res=lg?pv[0]:pv[1],ext=lg?A[I].l:A[I].h,touch=p=>dd*(ext-p)<=0.4*atr&&dd*(A[I].c-p)>0&&dd*(ext-p)>-0.8*atr;let used=false;
-   if(tr.setup=='bounce'||tr.setup=='flip'){const arr=(tr.setup=='bounce'?sup:res).slice(-12).filter(([k])=>I-k<120);let best=null;
-    for(const [k,p] of arr){if(!touch(p))continue;if(tr.setup=='flip'){let ok=false;for(let x=k;x<I-1;x++)if(dd*(A[x].c-p)>0.8*atr)ok=true;if(!ok)continue}if(!best||Math.abs(ext-p)<Math.abs(ext-best[1]))best=[k,p]}
-    if(best){used=true;const role=tr.setup=='bounce'?(lg?'Support':'Resistance'):(lg?'Resistance':'Support');ANN.push({t:'box',t0:A[best[0]].t,t1:A[I].t+13*mm,p0:best[1]-0.4*atr,p1:best[1]+0.4*atr,x:tr.setup=='flip'?(lg?'Resistance -> Support':'Support -> Resistance'):role});
-     WHY.push(tr.setup=='bounce'?`<b>Bounce:</b> an earlier swing ${lg?'low':'high'} formed a <b>${role}</b> zone (grey box). Price returned to it and the candle reversed, closing ${lg?'above':'below'} the level, so the bot went ${lg?'LONG':'SHORT'}.`:`<b>Flip:</b> this level was previously <b>${role}</b>. Price broke it and closed ${lg?'above':'below'} it by more than 0.8 ATR. It then returned to retest the level and the candle reversed, so the level flipped its role and the bot went ${lg?'LONG':'SHORT'}.`)}}
-   if(tr.setup=='trendline'&&sup.length>=2){const [k1,p1]=sup[sup.length-2],[k2,p2]=sup[sup.length-1];if(dd*(p2-p1)>0&&I-k2<80){const sl=(p2-p1)/(k2-k1);used=true;
-    ANN.push({t:'tl',a:[A[k1].t,p1],b:[A[I].t+12*mm,p2+sl*(I+12-k2)],x:'Trendline'});WHY.push(`<b>Trendline:</b> two ${lg?'rising swing lows':'falling swing highs'} define the line. Price touched it and reversed, so the bot went ${lg?'LONG':'SHORT'}.`)}}
-   if(!used)WHY.push('<b>The exact level or line could not be reconstructed for this trade.</b> The bot entry, stop loss and target are shown on the chart.')}}
- const rk=Math.abs(tr.entry-tr.stop)/tr.entry*100;
- const sigT=tr.sig;let DR=[{t:lg?'long':'short',t0:sigT,p0:tr.entry,w:30*(tr.tf=='15m'?900000:3600000),sl:tr.stop,tp:tr.tp,bot:1}],sel=-1,tool=null,pend=[];
- const saved=(RP.saves||{})[tr.id];if(saved&&saved.dr)saved.dr.forEach(d=>DR.push(d));
- /* ---- chart ---- */
- const cv=q('canvas'),cx=cv.getContext('2d'),dpr=window.devicePixelRatio||1,AX=58,TX=18;let W=0,H=0,pw=1,ph=1,lo=0,hi=1,dirty=true,alive=true;
- const S={r:34,bw:6,fit:null,ys:1,yo:0,cross:null,drag:null};
- const fitB=()=>[Math.min(tr.stop,tr.tp),Math.max(tr.stop,tr.tp)];
- function resetView(){const w=DR[0].w/ms;S.r=Math.max(6,Math.min(150,Math.round(w)+4));S.bw=Math.max(2.5,Math.min(8,(Math.max(pw,200)-20)/(S.r+30)));S.ys=1;S.yo=0;S.fit=fitB()}
- const sz=()=>{const r=cv.parentElement.getBoundingClientRect();W=r.width;H=r.height;cv.width=W*dpr;cv.height=H*dpr;cx.setTransform(dpr,0,0,dpr,0,0);dirty=true};
- const ro=new ResizeObserver(sz);ro.observe(cv.parentElement);
- const tX=t=>pw-((tEnd+ms/2-t)/ms+S.r)*S.bw-S.bw/2,xT=x=>tEnd+ms/2-((pw-x-S.bw/2)/S.bw-S.r)*ms,Y=p=>ph*(1-(p-lo)/(hi-lo)),P=y=>lo+(1-y/ph)*(hi-lo);
- const tick=p=>Math.pow(10,Math.floor(Math.log10(p))-3),clampR=()=>{S.r=Math.min(200,Math.max(-CS.length+12,S.r))};
- const tfmt=(t,full)=>{const d=new Date(t+19800000),hm=String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0');return (full&&rev?d.getUTCDate()+'/'+(d.getUTCMonth()+1)+' ':'')+hm};
- function outcome(d){const l=d.t=='long';let i=M5.findIndex(k=>k.t>=d.t0-1);if(i<0)return{r:''};const trail=l?d.sl>d.p0:d.sl<d.p0;let armed=!trail;for(;i<=nowI;i++){const k=M5[i],hs=armed&&(l?k.l<=d.sl:k.h>=d.sl),ht=l?k.h>=d.tp:k.l<=d.tp;if(hs)return{r:'SL',p:d.sl,t:k.t+150000};if(ht)return{r:'TP',p:d.tp,t:k.t+150000};if(trail&&(l?k.h>=d.sl:k.l<=d.sl))armed=true}return{r:'',p:M5[nowI].c,t:M5[nowI].t}}
- const lineAt=(d,t)=>d.pa+(d.pb-d.pa)*(t-d.ta)/((d.tb-d.ta)||ms);
- function hnd(d){if(d.t=='chan')return[{k:'a',x:tX(d.ta),y:Y(d.pa)},{k:'b',x:tX(d.tb),y:Y(d.pb)},{k:'a2',x:tX(d.ta),y:Y(d.pa+d.d)},{k:'b2',x:tX(d.tb),y:Y(d.pb+d.d)}];const xl=tX(d.t0),xr=tX(d.t0+d.w);return[{k:'sl',x:xl,y:Y(d.sl)},{k:'mv',x:xl,y:Y(d.p0)},{k:'tp',x:xl,y:Y(d.tp)},{k:'w',x:xr,y:Y(d.p0)}]}
- function lab(txt,x,y,bg){cx.font='bold 11px system-ui';const w=cx.measureText(txt).width+14,xx=Math.min(pw-w-2,Math.max(2,x-w/2));cx.fillStyle=bg;cx.fillRect(xx,y-10,w,20);cx.fillStyle='#fff';cx.fillText(txt,xx+7,y)}
- function pnlOf(d,p){const l=d.t=='long';return(l?1:-1)*(p-d.p0)/d.p0}
- function drawD(d,isSel){
-  if(d.t=='chan'){const xa=tX(d.ta),xb=tX(d.tb),ya=Y(d.pa),yb=Y(d.pb),ya2=Y(d.pa+d.d),yb2=Y(d.pb+d.d);cx.fillStyle='rgba(41,98,255,.13)';cx.beginPath();cx.moveTo(xa,ya);cx.lineTo(xb,yb);cx.lineTo(xb,yb2);cx.lineTo(xa,ya2);cx.closePath();cx.fill();cx.strokeStyle=BL;cx.lineWidth=2;cx.beginPath();cx.moveTo(xa,ya);cx.lineTo(xb,yb);cx.moveTo(xa,ya2);cx.lineTo(xb,yb2);cx.stroke();cx.lineWidth=1;cx.setLineDash([6,5]);cx.beginPath();cx.moveTo(xa,(ya+ya2)/2);cx.lineTo(xb,(yb+yb2)/2);cx.stroke();cx.setLineDash([]);return}
-  const l=d.t=='long',xl=tX(d.t0),xr=tX(d.t0+d.w),yE=Y(d.p0),yS=Y(d.sl),yT=Y(d.tp),o=outcome(d),tk=tick(d.p0),slLoss=l?d.sl<d.p0:d.sl>d.p0;
-  cx.fillStyle='rgba(8,153,129,.22)';cx.fillRect(xl,Math.min(yE,yT),xr-xl,Math.abs(yT-yE));cx.fillStyle=slLoss?'rgba(242,54,69,.22)':'rgba(8,153,129,.38)';cx.fillRect(xl,Math.min(yE,yS),xr-xl,Math.abs(yS-yE));cx.strokeStyle='#888';cx.beginPath();cx.moveTo(xl,yE);cx.lineTo(xr,yE);cx.stroke();
-  if(o.r){cx.fillStyle=o.r=='TP'?UP:DN;cx.beginPath();cx.arc(tX(o.t),Y(o.p),5,0,7);cx.fill()}
-  if(!isSel)return;
-  const pc=v=>{const z=pnlOf(d,v)*100;return(z>=0?'+':'')+f(z)+'%'},pp=v=>Math.round(Math.abs(v-d.p0)/tk),cm=(xl+xr)/2;
-  lab('Target: '+fp(d.tp)+' ('+pc(d.tp)+', '+pp(d.tp)+' pips)',cm,yT+(l?-14:14),'#089981');lab((slLoss?'Stop: ':'Trailing stop: ')+fp(d.sl)+' ('+pc(d.sl)+', '+pp(d.sl)+' pips)',cm,yS+(slLoss?(l?14:-14):(l?-14:14)),slLoss?'#f23645':'#089981');
-  const pn=pnlOf(d,o.p||d.p0)-(o.r?FEE:0),rr=slLoss?Math.abs(d.tp-d.p0)/Math.abs(d.p0-d.sl):0;
-  lab((o.r?(o.r=='TP'?'Target hit ':'Stopped out '):'Open ')+(pn>=0?'+':'')+f(pn*100)+'% (5x: '+(pn>=0?'+':'')+f(pn*500,1)+'%)'+(rr?'  R:R '+f(rr,1):''),cm,yE+(yS>yE===l?-22:22),pn<0?'#d32f2f':'#089981')}
- function lbl(t,x,y,c){cx.lineWidth=3;cx.strokeStyle='rgba(255,255,255,.9)';cx.strokeText(t,x,y);cx.lineWidth=1;cx.fillStyle=c;cx.fillText(t,x,y)}
- function drawAnn(n){const col=n.c||'#787878';cx.font='600 11px system-ui';cx.textBaseline='middle';
-  if(n.t=='box'){const x0=tX(n.t0),x1=tX(n.t1),y0=Y(n.p1),y1=Y(n.p0),h=Math.max(8,y1-y0);cx.globalAlpha=.18;cx.fillStyle=col;cx.fillRect(x0,y0,x1-x0,h);cx.globalAlpha=.9;cx.strokeStyle=col;cx.lineWidth=1;cx.strokeRect(x0+.5,y0+.5,x1-x0,h);cx.globalAlpha=1;lbl(n.x,Math.max(x0,2)+4,n.ly,col)}
-  else if(n.t=='line'){const x0=tX(n.t0),x1=tX(n.t1),y=Math.round(Y(n.p))+.5;cx.strokeStyle=col;cx.lineWidth=1.5;cx.setLineDash([6,4]);cx.beginPath();cx.moveTo(x0,y);cx.lineTo(x1,y);cx.stroke();cx.setLineDash([]);cx.lineWidth=1;lbl(n.x,Math.max(x0,2)+4,n.ly,col)}
-  else{cx.strokeStyle=col=='#787878'?'#ff9800':col;cx.lineWidth=2;cx.beginPath();cx.moveTo(tX(n.a[0]),Y(n.a[1]));cx.lineTo(tX(n.b[0]),Y(n.b[1]));cx.stroke();cx.lineWidth=1;cx.fillStyle='#e65100';cx.fillText(n.x,tX(n.b[0])-52,Y(n.b[1])-8)}}
- function paint(){if(W<10)return;pw=W-AX;ph=H-TX;cx.clearRect(0,0,W,H);if(!VN)return;
-  let mn=1e9,mx=-1e9;const vis=[];for(let i=0;i<VN;i++){const x=tX(CS[i].t+ms/2);if(x<-S.bw||x>pw+S.bw)continue;vis.push(CS[i]);mn=Math.min(mn,CS[i].l);mx=Math.max(mx,CS[i].h)}if(mn>mx){mn=CS[VN-1].l;mx=CS[VN-1].h}if(S.fit){mn=Math.min(mn,S.fit[0]);mx=Math.max(mx,S.fit[1])}
-  const m=(mn+mx)/2+S.yo,h=(mx-mn)/2*1.25*S.ys+1e-12;lo=m-h;hi=m+h;cx.font='10px ui-monospace,Menlo,monospace';cx.textBaseline='middle';
-  const stp=(hi-lo)/7,mag=Math.pow(10,Math.floor(Math.log10(stp))),ns=[1,2,5,10].map(k=>k*mag).find(k=>k>=stp);cx.strokeStyle='#e1e4ea';cx.fillStyle=MU;cx.lineWidth=1;
-  for(let p=Math.ceil(lo/ns)*ns;p<hi;p+=ns){const y=Math.round(Y(p))+.5;cx.beginPath();cx.moveTo(0,y);cx.lineTo(pw,y);cx.stroke();cx.fillText(fp(p),pw+6,y)}
-  const sc=Math.max(1,Math.ceil(64/S.bw));vis.forEach(c=>{if(Math.round(c.t/ms)%sc)return;const x=Math.round(tX(c.t+ms/2))+.5;cx.beginPath();cx.moveTo(x,0);cx.lineTo(x,ph);cx.stroke();cx.fillText(tfmt(c.t,1),x-18,ph+9)});
-  cx.save();cx.beginPath();cx.rect(0,0,pw,ph);cx.clip();{let lastY=-99;ANN.filter(n=>n.t!='tl').map(n=>({n,y:n.t=='box'?Y((n.p0+n.p1)/2):Y(n.p)})).sort((a,b)=>a.y-b.y).forEach(it=>{it.n.ly=Math.max(it.y,lastY+13);lastY=it.n.ly})}ANN.forEach(drawAnn);
-  vis.forEach(d=>{const x=tX(d.t+ms/2),u=d.c>=d.o;cx.fillStyle=cx.strokeStyle=u?UP:DN;cx.beginPath();cx.moveTo(Math.round(x)+.5,Y(d.h));cx.lineTo(Math.round(x)+.5,Y(d.l));cx.stroke();cx.fillRect(x-S.bw*.35,Math.min(Y(d.o),Y(d.c)),S.bw*.7,Math.max(1,Math.abs(Y(d.o)-Y(d.c))))});
-  const l=CS[VN-1],col=l.c>=l.o?UP:DN;cx.setLineDash([2,3]);cx.strokeStyle=col;cx.beginPath();cx.moveTo(0,Y(l.c));cx.lineTo(pw,Y(l.c));cx.stroke();cx.setLineDash([]);
-  DR.forEach((d,k)=>drawD(d,k==sel));
-  if(pend.length&&S.cross){const c=S.cross,A=pend[0],B=pend[1]||[c.t,c.p];cx.strokeStyle=BL;cx.lineWidth=2;cx.beginPath();cx.moveTo(tX(A[0]),Y(A[1]));cx.lineTo(tX(B[0]),Y(B[1]));cx.stroke();if(pend[1]){const d={t:'chan',ta:A[0],pa:A[1],tb:B[0],pb:B[1]};d.d=c.p-lineAt(d,c.t);cx.lineWidth=1;drawD(d)}cx.lineWidth=1}
-  cx.restore();cx.strokeStyle='#000';cx.lineWidth=1;cx.beginPath();cx.moveTo(pw+.5,0);cx.lineTo(pw+.5,H);cx.stroke();cx.font='10px ui-monospace,Menlo,monospace';cx.fillStyle=col;cx.fillRect(pw,Y(l.c)-8,AX,16);cx.fillStyle='#fff';cx.fillText(fp(l.c),pw+4,Y(l.c));
-  if(sel>=0&&DR[sel])hnd(DR[sel]).forEach(p=>{if(p.x<-20||p.x>pw+20)return;cx.lineWidth=4;cx.strokeStyle=BL;cx.fillStyle='rgba(255,255,255,.65)';cx.beginPath();if(p.k=='w'||p.k=='sl'||p.k=='tp')cx.roundRect(p.x-11,p.y-11,22,22,6);else cx.arc(p.x,p.y,12,0,7);cx.fill();cx.stroke();cx.lineWidth=1});
-  const c=S.cross;if(c){const cc=tool?BL:'#444',x=tX(c.t);cx.strokeStyle=cc;cx.setLineDash([5,4]);cx.beginPath();cx.moveTo(x,0);cx.lineTo(x,ph);cx.moveTo(0,Y(c.p));cx.lineTo(pw,Y(c.p));cx.stroke();cx.setLineDash([]);if(tool){cx.fillStyle=BL;cx.beginPath();cx.arc(x,Y(c.p),5,0,7);cx.fill()}
-   cx.fillStyle=tool?BL:'#111';cx.fillRect(pw+1,Y(c.p)-8,AX-1,16);cx.fillStyle='#fff';cx.fillText(fp(c.p),pw+4,Y(c.p));const lbl=tfmt(c.t-ms/2,1),lw=cx.measureText(lbl).width+12,lx=Math.min(pw-lw,Math.max(0,x-lw/2));cx.fillStyle=tool?BL:'#111';cx.fillRect(lx,ph+1,lw,TX-2);cx.fillStyle='#fff';cx.fillText(lbl,lx+6,ph+TX/2)}
-  if(S.drag){const x=tX(S.drag.t),y=Y(S.drag.p);cx.strokeStyle=BL;cx.lineWidth=1;cx.setLineDash([5,4]);cx.beginPath();cx.moveTo(0,y);cx.lineTo(pw,y);cx.moveTo(x,0);cx.lineTo(x,ph);cx.stroke();cx.setLineDash([]);cx.fillStyle=BL;cx.fillRect(pw+1,y-8,AX-1,16);cx.fillStyle='#fff';cx.font='10px ui-monospace,Menlo,monospace';cx.fillText(fp(S.drag.p),pw+4,y);cx.beginPath();cx.arc(x,y,4,0,7);cx.fill()}
-  q('.rcinfo').innerHTML=tool?({long:'Long',short:'Short',chan:'Channel (3 taps)'}[tool])+': swipe to move the cursor, tap to place':'';mine()}
- let mineTxt='';function mine(){const u=DR.filter(d=>!d.bot&&d.t!='chan'),h=u.length?u.map((d,i)=>{const o=outcome(d),pn=pnlOf(d,o.p||d.p0)-(o.r?FEE:0);return `My ${d.t=='long'?'LONG':'SHORT'} ${i+1}: ${o.r?(o.r=='TP'?'target hit':'stopped out'):'open'} <b style="color:${pn<0?'#d32f2f':'#089981'}">${pn>=0?'+':''}${f(pn*500,1)}%</b> on margin (5x, after fees)`}).join('<br>'):'No trades placed yet.';if(h!==mineTxt){mineTxt=h;const e=q('.rcmine');if(e)e.innerHTML=h}}
- const HOLD=800,ptr=new Map();let g=null,lastTap=0;
- const setCross=(x,y)=>{const ix=Math.round((pw-x-S.bw/2)/S.bw-S.r);S.cross={t:tEnd+ms/2-ix*ms,p:P(Math.min(ph,Math.max(0,y)))};dirty=true};
- const crossXY=()=>[tX(S.cross.t),Y(S.cross.p)];
- const hitH=(x,y)=>{if(sel<0||!DR[sel])return null;let best=null,bd=30;for(const p of hnd(DR[sel])){const z=Math.hypot(p.x-x,p.y-y);if(z<bd){bd=z;best=p}}return best};
- const hitD=(x,y)=>{for(let k=DR.length-1;k>=0;k--){const d=DR[k];if(d.t=='chan'){const t=xT(x);if(t<d.ta-ms||t>d.tb+ms)continue;const y1=Y(lineAt(d,t)),y2=Y(lineAt(d,t)+d.d);if(y>=Math.min(y1,y2)-10&&y<=Math.max(y1,y2)+10)return k}else{const xl=tX(d.t0),xr=tX(d.t0+d.w),a=Y(d.sl),b=Y(d.tp);if(x>=xl-8&&x<=xr+8&&y>=Math.min(a,b)-8&&y<=Math.max(a,b)+8)return k}}return -1};
- function dragH(d,k,x,y){const p=P(y),t=xT(x);if(d.t=='chan'){if(k=='a'){d.ta=t;d.pa=p}else if(k=='b'){d.tb=t;d.pb=p}else if(k=='a2')d.d=p-d.pa;else d.d=p-d.pb;return}
-  if(k=='mv'){const dt=t-d.t0,dp=p-d.p0;d.t0+=dt;d.p0+=dp;d.sl+=dp;d.tp+=dp}else if(k=='sl')d.sl=p;else if(k=='tp'){const l=d.t=='long';d.tp=l?Math.max(p,d.p0*1.0003):Math.min(p,d.p0*0.9997)}else d.w=Math.max(ms*2,t-d.t0)}
- const selUI=()=>{q('.rcsel').style.display=sel>=0&&DR[sel]&&!DR[sel].bot||sel>=0?'flex':'none'};
- cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;ptr.set(e.pointerId,{x,y});
-  if(ptr.size==1){g={moved:0,axis:x>pw,created:false,id:e.pointerId,fx:null,fy:null,h:null};const h=!tool&&!S.cross?hitH(x,y):null;if(h){g.h=h;g.ox=h.x-x;g.oy=h.y-y}else if(!g.axis&&y<ph&&!S.cross&&!tool){g.tm=setTimeout(()=>{const p=ptr.get(g&&g.id);if(g&&p&&g.moved<9){g.created=true;setCross(p.x,p.y-30)}},HOLD)}}});
- cv.addEventListener('pointermove',e=>{const o=ptr.get(e.pointerId);if(!o||!g)return;const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,dx=x-o.x,dy=y-o.y;
-  if(ptr.size==2){const[p1,p2]=[...ptr.values()],od=Math.hypot(p1.x-p2.x,p1.y-p2.y);o.x=x;o.y=y;const[q1,q2]=[...ptr.values()],nd=Math.hypot(q1.x-q2.x,q1.y-q2.y),mx=(q1.x+q2.x)/2,tt=xT(mx);g.moved=99;g.h=null;if(od>0){S.fit=null;S.bw=Math.min(40,Math.max(1.5,S.bw*nd/od));S.r=(pw-mx-S.bw/2)/S.bw-(tEnd+ms/2-tt)/ms;clampR();dirty=true}return}
-  o.x=x;o.y=y;g.moved+=Math.abs(dx)+Math.abs(dy);if(g.h){dragH(DR[sel],g.h.k,x+g.ox,y+g.oy);S.drag={t:xT(x+g.ox),p:P(y+g.oy)};dirty=true;return}
-  if(g.axis){S.fit=null;S.ys=Math.min(6,Math.max(.15,S.ys*Math.exp(dy*.006)));dirty=true;return}
-  if(S.cross||g.created){if(g.fx===null){[g.fx,g.fy]=crossXY()}g.fx=Math.min(pw,Math.max(0,g.fx+dx));g.fy=Math.min(ph,Math.max(0,g.fy+dy));setCross(g.fx,g.fy);return}
-  if(g.moved>8){S.fit=null;S.r-=dx/S.bw;clampR();S.yo+=dy*(hi-lo)/ph;dirty=true}});
- function place(){const c=S.cross;if(!c)return;if(tool=='long'||tool=='short'){const l=tool=='long',p0=c.p,k=p0*0.02;DR.push({t:tool,t0:c.t,p0,w:30*ms,sl:l?p0-k:p0+k,tp:l?p0+2*k:p0-2*k});sel=DR.length-1;setTool(null);S.cross=null;selUI();return}
-  pend.push([c.t,c.p]);if(pend.length==3){const[A,B,C]=pend,d={t:'chan',ta:A[0],pa:A[1],tb:B[0],pb:B[1]};d.d=C[1]-lineAt(d,C[0]);if(d.tb===d.ta)d.tb=d.ta+ms;DR.push(d);sel=DR.length-1;pend=[];setTool(null);S.cross=null;selUI()}}
- function up(e){S.drag=null;dirty=true;const o=ptr.get(e.pointerId);ptr.delete(e.pointerId);if(g&&g.tm)clearTimeout(g.tm);
-  if(o&&g&&!ptr.size&&g.moved<9&&!g.axis&&!g.created&&!g.h){const n=Date.now(),dbl=n-lastTap<300;lastTap=n;
-   if(tool){if(dbl){lastTap=0;setTool(null);S.cross=null}else place()}else if(dbl){lastTap=0;if(S.cross)S.cross=null;else resetView()}else if(S.cross)setCross(o.x,o.y-30);else{const k=hitD(o.x,o.y);sel=k==sel?-1:k;selUI()}dirty=true}
-  if(!ptr.size)g=null}
- cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
- function setTool(t){tool=t;pend=[];ov.querySelectorAll('.rctb button').forEach(b=>b.classList.toggle('on',b.dataset.t==(t||'')));if(t){sel=-1;selUI();S.cross={t:tEnd+ms/2,p:CS[VN-1].c}}dirty=true}
- ov.querySelectorAll('.rctb button').forEach(b=>b.onclick=()=>setTool(tool==b.dataset.t?null:b.dataset.t));
- q('.rcpen').onclick=()=>{const o=q('.rctb').classList.toggle('open');q('.rcpen').classList.toggle('on',o);if(!o){setTool(null);S.cross=null}};
- q('.del').onclick=()=>{if(sel>=0){DR.splice(sel,1);sel=-1;selUI();dirty=true}};q('.ok').onclick=()=>{sel=-1;selUI();dirty=true};
- ov.querySelectorAll('.rctf button').forEach(b=>b.onclick=()=>{setTF(+b.dataset.m)});
- let play=0,sp=1;const stepN=d=>{nowI=Math.max(minI,Math.min(M5.length-1,nowI+d*tfm/5));calc();dirty=true};
- q('.b0').onclick=()=>{nowI=sigI;calc();resetView();dirty=true};q('.b1').onclick=()=>stepN(-1);q('.b2').onclick=()=>stepN(1);
- q('.b3').onclick=()=>{play=!play;q('.b3').textContent=play?'Pause':'Play'};q('.b4').onclick=()=>{sp=sp>=8?1:sp*2;q('.b4').textContent=sp+'x'};
- const tm=setInterval(()=>{if(!alive||!play)return;if(nowI>=M5.length-1){play=0;q('.b3').textContent='Play'}else stepN(Math.max(1,Math.round(sp/2)))},700);
- function setFS(v){fs=v;if(!v){try{screen.orientation.unlock()}catch(e){}try{if(document.fullscreenElement)document.exitFullscreen()}catch(e){}}ov.classList.toggle('fs',v);if(!v){q('.rctb').classList.remove('open');q('.rcpen').classList.remove('on');setTool(null);S.cross=null}setTimeout(()=>{sz();resetView();dirty=true},60)}
- q('.rcexp').onclick=()=>setFS(true);
- q('.rcrot').onclick=async()=>{try{if(!document.fullscreenElement)await ov.requestFullscreen();const o=screen.orientation;await o.lock(o.type.startsWith('landscape')?'portrait':'landscape')}catch(e){q('.rcinfo').textContent='Orientation lock was refused. Turn on auto-rotate and rotate the phone.';setTimeout(()=>q('.rcinfo').textContent='',4000)}};
- /* plan sheet: grip ko neeche/upar kheencho */
- const sh=q('.rcsheet'),gp=q('.rcgrip');let gy=null,gh=0;gp.addEventListener('pointerdown',e=>{gp.setPointerCapture(e.pointerId);gy=e.clientY;gh=sh.getBoundingClientRect().height});
- gp.addEventListener('pointermove',e=>{if(gy===null)return;sh.style.height=Math.max(44,Math.min(innerHeight*.85,gh+gy-e.clientY))+'px'});const gend=()=>{gy=null};gp.addEventListener('pointerup',gend);gp.addEventListener('pointercancel',gend);
- const tf0=tr.tf=='15m'?'15m':'1h';
- function plan(){q('.rcplan').innerHTML=`<h4>Bot plan: ${lg?'LONG':'SHORT'} (setup on the ${tr.tf} chart)</h4>`+WHY.join('<br><br>')+`<h4>Levels</h4><span class="k">Entry</span> ${fp(tr.entry)} &nbsp; <span class="k">Stop</span> ${fp(tr.stop)} (${f(rk)}% away, about ${f(rk*5,0)}% of margin at 5x) &nbsp; <span class="k">Target</span> ${fp(tr.tp)} (${f(rk*tr.rr)}% away, ${tr.rr}R)<br><span class="k">Maximum hold 72 hours. If stop and target fall in the same candle, the stop is assumed to hit first.</span><h4>My trades</h4><div class="rcmine"></div><h4>&nbsp;</h4>`+(rev?`<b>${tr.sym}</b> ${tr.when} | bot result: ${(tr.ret*100).toFixed(0)}% on margin (${tr.hit>0?'target hit':tr.hit<0?'stop hit':'time expired'})`:`<button class="rcrv">Reveal coin and date</button>`);const b=q('.rcrv');if(b)b.onclick=()=>{rev=true;plan();mineTxt='';dirty=true;ttl()};mineTxt=''}
- const ttl=()=>{q('.rctt').textContent='T'+tr.id+(rev?' '+tr.sym:'')};
- const payload=()=>({dr:DR.filter(d=>!d.bot),tf:tfm,at:nowI,mine:DR.filter(d=>!d.bot&&d.t!='chan').map(d=>{const o=outcome(d);return{side:d.t,entry:d.p0,sl:d.sl,tp:d.tp,res:o.r||'open',pnl5x:+((pnlOf(d,o.p||d.p0)-(o.r?FEE:0))*5).toFixed(4)}}),ts:Date.now()});
- q('.rcsave').onclick=async()=>{const b=q('.rcsave');b.textContent='...';try{const pl=payload();const rs=await post('/api/replay_save',{id:tr.id,data:pl});RP.saves=RP.saves||{};RP.saves[tr.id]=pl;b.textContent='Saved';q('.rcinfo').textContent=rs.sync=='ok'?'Saved and synced to GitHub':(rs.sync=='no_token'?'Saved on the server (GitHub token not connected, so it is not synced)':'Saved on the server. GitHub sync failed: '+rs.sync);setTimeout(()=>{b.textContent='Save';q('.rcinfo').textContent=''},3500)}catch(e){b.textContent='Fail';setTimeout(()=>b.textContent='Save',2000)}};
- q('.rcback').onclick=()=>{if(fs){setFS(false);return}alive=false;clearInterval(tm);ro.disconnect();ov.remove();done&&done()};
- ttl();plan();setTF(tfm,true);sz();resetView();setTimeout(()=>{sz();resetView();dirty=true},120);
- (function loop(){if(!alive)return;if(dirty){dirty=false;paint()}requestAnimationFrame(loop)})()}
-const RP={d:null,saves:{}};
-async function replay(){setMain('<div class="card">'+loadBox('Loading trades')+'</div>');
- try{RP.d=await api('/api/replay')}catch(e){setMain('<div class="card bad">'+esc(e.message)+'</div>');return}
- if(!RP.d.trades[0]||!RP.d.trades[0].m5){setMain('<div class="card bad">The new candle data is not available yet. Please try again shortly.</div>');return}
- try{RP.saves=await api('/api/replay_saves')}catch(e){RP.saves={}}
- try{RP.tok=(await api('/api/replay_token')).set}catch(e){RP.tok=false}
- const paint=()=>{const h=RP.saves,tot=RP.d.trades.map(t=>h[t.id]&&h[t.id].mine&&h[t.id].mine.length?h[t.id].mine[h[t.id].mine.length-1].pnl5x:null);const done=tot.filter(x=>x!==null);
-  setMain(`<div class="card"><h3>Replay</h3><small>10 random trades from the last 30 days on real candles, one for each different price-action / smart-money setup (FVG, IFVG, order block, breaker, support/resistance, flip, trendline, OTE, liquidity sweep, MSS). The bot's reasons and every level it used are drawn on the chart. Winners and losers are both included; nothing was picked by result. Open a trade to see the chart with the bot plan below it (drag the handle to resize), expand for a full-screen chart, and use the pencil for drawing tools. Save stores your result on the server.</small></div>`+
-  RP.d.trades.map((t,ix)=>`<div class="card"><div class="row"><div class="grow"><b>Trade ${t.id}</b> <small>${t.tf} chart${t.setup&&t.setup.length<12?' | '+t.setup.toUpperCase()+' setup':''}</small>${tot[ix]!==null?`<br><small>Mine: ${(tot[ix]*100).toFixed(0)}% | Bot: ${(t.ret*100).toFixed(0)}% (on margin, 5x, after fees)</small>`:''}</div><button class="b p" data-i="${ix}">Open</button></div></div>`).join('')+
-  `<div class="card"><b>My results</b><br><small>${done.length?'My total: '+(done.reduce((a,x)=>a+x,0)*100).toFixed(0)+'% | Bot (same trades): '+(RP.d.trades.reduce((a,t,i)=>a+(tot[i]!==null?t.ret:0),0)*100).toFixed(0)+'% | '+done.length+' trades':'No saved trades yet.'}</small><br><button class="b" id="rpdl" style="margin-top:8px">Download saved results (JSON)</button></div><div class="card"><small>${RP.tok?"GitHub is connected: each Save is shared with Claude automatically.":"To let Claude read your saved results automatically, connect GitHub in Settings."}</small></div>`);
-  document.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>rcOpen(RP.d.trades[+b.dataset.i],paint));
-  $('#rpdl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(RP.saves,null,1)],{type:'application/json'}));a.download='replay_saved.json';a.click()}};paint()}
 
 /* ---------------- Lab results ---------------- */
 function mdh(t){const o=[],L=t.split('\n');let i=0,u=false;const b=x=>esc(x),end=()=>{if(u){o.push('</ul>');u=false}};
@@ -834,7 +674,7 @@ async function tg(){
   $('#tts').onclick=async()=>{try{const r=await post('/api/telegram/test');note('tx',r.ok?'Message sent':r.error,r.ok)}catch(e){note('tx',e.message,0)}};
  }catch(e){$('#s-tg').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}}
 async function ghCard(){const e=$('#s-gh');if(!e)return;let on=false;try{on=(await api('/api/replay_token')).set}catch(x){}
- e.innerHTML=`<div class="card"><h3>GitHub (Replay results)</h3><small>${on?'Token saved. Every Save in Replay is pushed to the replay-saves branch of rotedo/Softer so Claude can read it. The main branch is never touched.':'Optional. Paste a fine-grained GitHub token (repository rotedo/Softer only, Contents: Read and write). Every Save in Replay then goes to the replay-saves branch so Claude can read it.'}</small><input id="ght" type="password" placeholder="${on?'Token saved (paste to replace)':'github_pat_...'}" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="row"><button class="b p" id="ghs">Save</button>${on?'<button class="b" id="ghr">Remove</button>':''}<span id="ghx"></span></div></div>`;
+ e.innerHTML=`<div class="card"><h3>GitHub (Lab results)</h3><small>${on?'Token saved. The Lab results page uses it to read the lab branches and their status.':'Optional. Paste a fine-grained GitHub token (repository rotedo/Softer only, Contents: Read). The Lab results page uses it.'}</small><input id="ght" type="password" placeholder="${on?'Token saved (paste to replace)':'github_pat_...'}" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="row"><button class="b p" id="ghs">Save</button>${on?'<button class="b" id="ghr">Remove</button>':''}<span id="ghx"></span></div></div>`;
  $('#ghs').onclick=async()=>{const v=$('#ght').value.trim();if(!v)return;try{await post('/api/replay_token',{token:v});note('ghx','Saved',1);ghCard()}catch(x){note('ghx',x.message,0)}};
  const r=$('#ghr');if(r)r.onclick=async()=>{try{await post('/api/replay_token',{token:''});ghCard()}catch(x){note('ghx',x.message,0)}}}
 async function oc(){
@@ -862,20 +702,6 @@ async function health(){
 ${h.collector?`  <div class="card"><h3>Tables (how old is the newest row)</h3><table><tr><th>table<th>rows<th>newest</tr>${tb.map(([k,v])=>`<tr><td>${esc(k)}<td>${v.rows??esc(v)}<td class="${v.age_s==null?'dn':v.age_s>900?'wr':'up'}">${age(v.age_s)}</tr>`).join('')}</table></div>
   <div class="card"><h3>Data feeds</h3><table><tr><th>feed<th>state<th>age<th>err</tr>${feeds.map(([k,v])=>{const ok=v.age_s!=null&&v.age_s<(v.max_age_s||(v.kind=='rest'?400:30));return `<tr><td>${esc(k)}<td class="${ok?'up':'dn'}">${ok?'OK':'STALE'}<td>${age(v.age_s)}<td class="dim">${v.errors||0}${v.last_err?' '+esc(String(v.last_err).slice(0,40)):''}</tr>`}).join('')}</table></div>`:liveCard(h)}`;
  }catch(e){$('#s-h').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}}
-
-/* ---------------- Group calls check: is a Telegram signal group honest? (real candles) ---------------- */
-function calls(){const nowl=()=>{const d=new Date(Date.now()-new Date().getTimezoneOffset()*60000);return d.toISOString().slice(0,16)};
- setMain(`<div class="card"><h3>Group calls check</h3><small>Telegram group ka har call yahan likho. Asli CoinDCX candles batati hain: entry sach mein lagi, TP pehle laga ya SL, call late to nahi thi (target pehle hi chhu chuka tha).</small>
- <div class="row" style="gap:6px;margin-top:8px"><input id="cs" placeholder="Coin (PEPE)"><select id="cd"><option value="long">Long</option><option value="short">Short</option></select></div>
- <div class="row" style="gap:6px;margin-top:6px"><input id="ce" type="number" step="any" inputmode="decimal" placeholder="Entry"><input id="cl" type="number" step="any" inputmode="decimal" placeholder="SL"></div>
- <div class="row" style="gap:6px;margin-top:6px"><input id="c1" type="number" step="any" inputmode="decimal" placeholder="TP1"><input id="c2" type="number" step="any" inputmode="decimal" placeholder="TP2 (optional)"><input id="c3" type="number" step="any" inputmode="decimal" placeholder="TP3"></div>
- <div class="row" style="gap:6px;margin-top:6px"><input id="ct" type="datetime-local" value="${nowl()}"><input id="cg" placeholder="Group ka naam"></div>
- <button class="b p" id="cadd" style="width:100%;margin-top:8px">Add aur check karo</button><div id="cm"></div></div><div id="cl2">${loadBox('calls')}</div>`);
- const paint=w=>{$('#cl2').innerHTML=`<div class="card"><b>${w.n} calls</b> &middot; judge hue ${w.judged} &middot; TP pehle <b>${w.tp_first}</b> &middot; SL pehle <b>${w.sl_first}</b>${w.win_rate!=null?' &middot; win rate <b>'+w.win_rate+'%</b>':''}${w.late_calls?' &middot; <b class="bad">late calls: '+w.late_calls+'</b>':''}</div>`+w.rows.map(x=>{const r=x.res||{};return `<div class="card"><div class="row"><b class="grow">${esc(x.sym)} ${x.side}</b><small>${ftx(x.ts)}</small></div><small>${esc(x.grp||'')} entry ${x.entry} &middot; TP ${x.tps.join(', ')} &middot; SL ${x.sl}</small><br><b class="${r.verdict=='tp'?'ok':(r.verdict=='sl'||r.verdict=='tp_then_sl')?'bad':''}">${esc(r.text||'check ho raha hai...')}</b>${r.best_pct!=null?'<br><small>Sahi taraf max '+r.best_pct+'% &middot; ulti taraf max '+r.worst_pct+'%'+(r.fill_after_min!=null?' &middot; entry '+r.fill_after_min+' min baad lagi':'')+'</small>':''}${r.flag?'<br><small class="bad">'+esc(r.flag)+'</small>':''}<div style="text-align:right"><button class="b" data-cdel="${x.id}">Hatao</button></div></div>`}).join('');
-  document.querySelectorAll('[data-cdel]').forEach(b=>b.onclick=async()=>{if(confirm('Ye call hata dun?'))paint(await post('/api/calls',{delete:+b.dataset.cdel}))})};
- const load=async()=>{try{paint(await api('/api/calls'));setTimeout(async()=>{if(TAB=='calls')try{paint(await api('/api/calls'))}catch(e){}},9000)}catch(e){$('#cl2').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}};
- $('#cadd').onclick=async()=>{try{const v=i=>$(i).value;const d=await post('/api/calls',{sym:v('#cs'),side:v('#cd'),entry:v('#ce'),sl:v('#cl'),tp1:v('#c1'),tp2:v('#c2'),tp3:v('#c3'),ts:Math.floor(new Date(v('#ct')).getTime()/1000),grp:v('#cg')});$('#cm').innerHTML='<small class="ok">Add hua, check ho raha hai</small>';paint(d);setTimeout(load,4000)}catch(e){$('#cm').innerHTML='<small class="bad">'+esc(e.message)+'</small>'}};
- load()}
 
 /* ---------------- Signal record: every alert we sent, judged 24h later ---------------- */
 function sigrec(){setMain('<div class="card"><h3>Signal record</h3><small>Jo bhi alert / script signal gaya, wo save hota hai aur 24 ghante baad asli candles se judge hota hai: pump hua ya nahi, kitna, kitne ghante baad shuru.</small></div><div id="sg">'+loadBox('record')+'</div>');
