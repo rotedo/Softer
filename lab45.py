@@ -2,7 +2,7 @@
 Renko bricks are built from 15m and 1h closes, brick = ATR-like size (mult x mean bar range of the warm-up days).
 Setups: REVERSAL (red,red,GREEN or mirror) and PULLBACK (green,green,red,GREEN or mirror). Entry at close of the bar that completes the signal brick.
 SL = bottom of the last opposite brick. Exits: swing high/low of last 40 bars (needs >=1R), fixed 2R, or the next opposite Renko brick.
-Filters: confirmation (volume spike 1.5x or reversal candle) and the 1-day counter-trend rule (against the daily EMA20 trend only on 15m, not on 1h).
+Filters: confirmation (volume spike 1.5x or reversal candle) and the 1-day counter-trend rule (against the daily SMA20 trend (last 20 daily closes averaged) only on 15m, not on 1h).
 Honest split: choose on coin group A days 1-15, judge on A days 16-30 and on the other coins (group B). Rs 1000 at 5x. -> lab_results/renko_test.md"""
 import os, random, datetime as dt
 from concurrent.futures import ThreadPoolExecutor, ProcessPoolExecutor
@@ -103,13 +103,13 @@ def sim(H, Lo, O, C, i0, d, e, sl, tp, flip_i):
 
 
 def daily_trend(T, C):
+    """owner's rule: trend = last daily close vs the average of the last 20 daily closes (SMA20). Key = day number of the day just ended."""
     day = T // DAY
     chg = np.flatnonzero(np.diff(day))
     dc, dd = C[chg], day[chg]
-    ema, a, out = None, 2 / 21, {}
-    for x, dn in zip(dc, dd):
-        ema = x if ema is None else ema + a * (x - ema)
-        out[int(dn)] = 1 if x > ema else -1
+    out = {}
+    for n in range(19, len(dc)):
+        out[int(dd[n])] = 1 if dc[n] > dc[n - 19:n + 1].mean() else -1
     return out
 
 
