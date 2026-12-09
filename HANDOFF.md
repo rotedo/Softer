@@ -1,4 +1,4 @@
-# HANDOFF (4 Dec 2026). Repo rotedo/Softer (main). Read ONLY this in a new chat.
+# HANDOFF (updated 9 Dec 2026). Repo rotedo/Softer (main). Read ONLY this in a new chat. The section '8-9 Dec update' below is the newest.
 
 ## How to work with the owner
 - Ayush: CoinDCX futures hand-trader, ANDROID phone only, no terminal, FREE Claude plan (small limit, gets tired). Replies: SHORT Hinglish, tables for numbers, no icons spam. Do not ask many questions; end with a clear next step. Say honestly when something ran on FAKE data only.
@@ -46,3 +46,41 @@ t3.micro Sydney, Elastic IP 52.65.195.181 attached, credit mode Standard, termin
 - lab30 (lab30.py, REAL data, 504 coins, 30 days) -> lab_results/pump30_1..4; lab31 (who warned first, 2 confirmations) -> pump31_first.md. Rerun: change lab30.trigger / lab31.trigger.
 - setups10.py: live 10% long/short scanner + AI + timer on Lab results page (setups from lab_results/setups10.json). Not verified on the live server yet. Backtest period was a falling market: random SHORT also made money, so 'pass' short setups are weak evidence.
 - Renko brick board was built and REMOVED (owner disliked it). Draw pad is bigger with a straight-line tool. Narratives fall back to last saved list when CoinGecko refuses (owner's exact error not seen: ask screenshot).
+
+## 8-9 Dec 2026 update (NEWEST, read this first)
+### How to talk to Ayush (more rules learned this week)
+- SHORT Hinglish, tables for numbers, end with 2-4 short questions. He is often tired/frustrated: do NOT repeat questions he already answered, do NOT block the chat with long waits (he interrupted twice), do the work and report. When he says "सब हटाओ / छोड़ो" he means drop that idea completely (he did this for the Twitter/Telegram-news idea and for half-candle issue).
+- Be honest: he asked many times why his bots lose while others' win. Answer given: bot takes every signal blindly, he picks by eye; survivorship bias in what he sees. Never promise 1000%/month.
+- Stop-hook warnings 'Branch labNN has N unpushed commits and no remote branch' are FALSE every time: verify once with `git ls-remote origin <branch>` vs `git rev-parse HEAD`, then just say it is pushed. Do not re-push.
+- Work only on separate branches for experiments (labNN + .github/workflows/labNN.yml, trigger file labNN.trigger, results in lab_results/ on the same branch). Only app/api/data changes go to main (each main push restarts his server ~10 min later).
+- The sandbox shell cannot reach CoinDCX/Telegram/most sites; real data runs on GitHub Actions. WebFetch works for some public pages. Free plan: his message limit runs out fast, keep replies and tool output small.
+- Use `git fetch origin <branch>` then `git show FETCH_HEAD:path` to read lab results.
+
+### What was tested (all REAL CoinDCX candles, honest split: choose on group A days 1-60, judge on A days 61-90 and group B = other 50 coins)
+| Test | Result |
+|---|---|
+| lab33/34 simple price action (support/resistance/trendline) | wins on chosen period, LOSES on new coins and new time (Rs1000 -> Rs84 in combined honest test) |
+| lab37 (12 SMC concepts, 2,880 combos) | NO profitable setup |
+| lab38 (24 concepts: HH/HL, BOS, MSS/CHoCH, CISD, FVG, IFVG, order block, breaker, S/R bounce, flip, trendline, OTE, sweep, EQL, prev-day-low, premium/discount, engulfing, pin, absorption, range break, EMA trend, RSI divergence, kill zone, volume) 10,350 combos | only 1 passed (range-break 1h); fails on new time/new coins |
+| lab43 daily 2 trades for 30 days, 8 times of day (IST hh:45), top 2 by concept count, SL max 5%, TP 3x SL, SL to cost after 25% of TP, 48h max | ranked: 480 trades, TP 61 / cost 167 / SL 216, avg -0.03R (about -Rs3,300 at Rs200 risk); random control -0.16R; best hour was NOT stable (first half vs second half) |
+- Point-in-time example he asked: 5 Dec 07:15 IST, 1h, SL<=5%: bot picked MERL SHORT (entry 0.02515, SL 0.0262). He reports it went about 12% in favour, then back; his rule 'SL to cost after 25% of TP' would have exited at cost.
+- lab39 (1m news-pump proxy) and lab40 (Telegram public-channel news backtest) were CANCELLED at his request ('सब हटाओ, प्राइस एक्शन ही बेस्ट'). Code stays on those branches, unused.
+- Conclusion so far: mechanical price-action rules do not give a profit on new coins/time. His idea going forward: bot finds signals, then AI/his own eye filters; also learning the setup of a Telegram signal group (see below).
+
+### What was built and pushed to main
+- Replay page (app.html, 'Replay (candle by candle)') v3: 10 RANDOM trades from the last 30 days (data file lab_results/replay_trades.json from lab41), one per different setup (fvg, ifvg, ob, breaker, sr, flip, trendline, ote, sweep, mss), long and short, wins and losses, 15m/1h chart. Draws ONLY the main setup + one confirmation line (his complaint: 10 concepts on one spot looked like 'halwa'); every other concept is explained in the text list. Marks come from data (tr.marks = [kind, tag, t0ms, t1ms, lo, hi], kinds zone/line/tl; tr.why = HTML lines). His own Long/Short + Parallel channel tools, TF buttons 5m/15m/1h/4h, Save. Replay results are hidden until he plays. His results should land in GitHub branch `replay-saves` file replay_saves/saves.json when he presses Save (branch has NEVER been created: GitHub token problem suspected, see below).
+- Lab results page (app.html lab(), api.py /api/lab_live, lab_live.py): clean screen, shows newest labNN branches with their GitHub Actions status (running/done/failed) and auto-opens the newest finished result .md; refreshes itself. Uses the gh_token saved in Settings.
+- screener.py: scripts universe was Tier 1 only (a Rs 10 lakh market order slipping <=10 bps) = about 4 coins, so his RSI/crossover scripts almost never fired. Now default universe 'wide' = Tier 1 + top 150 CoinDCX futures coins with >= $1M 24h volume (market_live rows q24); 'tier2' unchanged. His RSI script (RSI 20-30 on 5m long) now sends many alerts (screenshot confirmed). Warn him it may be noisy; tighten if needed. Test test_script_coins.py updated.
+- tg_bot.py: the Telegram listener NEVER worked (getUpdates call had a duplicate 'timeout' argument). Fixed (wait param renamed), 409 -> deleteWebhook, heartbeat shown in Settings ('Bot listener'). Bot (called Flowmap bot) now answers chat. A one-off 'Error: RuntimeError. Try again.' appeared once on 'Hi' (AI answer): not investigated.
+- tg_inbox.py: messages (text+photos) he FORWARDS to the bot are stored (kv tg_inbox) and copied to GitHub branch `tg-inbox` (tg_inbox/messages.json, tg_inbox/img/*.jpg) so Claude can read them; forward keeps the ORIGINAL post time. The bot replies 'Saved N forwarded message(s)... copied to GitHub' or 'NOT copied to GitHub: <error>' (latest commit b636357). As of 9 Dec the bot saves them but branch tg-inbox still does NOT exist, and replay-saves also does not: the GitHub token (Settings) is the suspect (needs fine-grained, repo rotedo/Softer, Contents Read and write, not expired). Pending flush retries every 45 s, so messages arrive once the token is fixed. FIRST THING: ask what the bot replied after a forward (the 'NOT copied: ...' text) and check `git ls-remote --heads origin`.
+- .gitignore now has .env; repo scanned: no keys in code, tokens only in server DB.
+
+### Pending work, in order
+1. Fix GitHub token path (above) -> then read tg-inbox messages. Group is private 'Alpha Crypto Community' (about 33 members, invite link, cannot be read directly). Messages contain coin + entry + SL + multiple TPs (text, some images). Goal: for ALL forwarded trades parse (coin, side, post time, entry, SL, TPs) into tg_trades.json (format in lab44.py docstring: [{"sym","side","t"(unix s),"entry","sl","tp":[..],"lev","ch"}]), commit it on branch lab44, touch lab44.trigger (workflow exists on branch lab44), read lab_results/tg_check.md. It reports: filled?, TP/SL hit, minutes to result (avg/min/max), success count, and money with account Rs 10,000 under 3 methods (A Rs200 margin 5x, B Rs200 margin at posted leverage, C risk Rs200 with stop = Rs200 loss). He later said: use account Rs 10,000 and 10-20% of capital per trade (several trades can come at once); ignore the group's own rules; run for every coin; report what is left in total. lab44 does NOT yet implement the 10-20% capital rule: add (margin = 10% and 20% of current equity per trade, cross margin, concurrent trades) and ask/assume margin not position size. Also look for the COMMON setup across those trades: compute lab38 concept tags at each entry time versus random times on the same coin (lift per concept). Warn: group shows mostly winners (bias), small sample.
+2. His second strategy: he said he has another strategy to test later; ask for it.
+3. Replay: he will play the 10 trades and press Save; then read replay-saves, compute R and Rs (Rs200 risk) for his trades. Offer: drop the confirmation line too if still cluttered; fix any marking he reports as misplaced (give him the trade number).
+4. Optional: a 'bot finds signals, AI filters' pipeline (his idea), only if he asks. Dropped ideas: Twitter/X or news automation (needs paid API, no historical tweets), 1000%/month targets.
+5. Older list from 4 Dec (EARLY/LATE tag bug, gainers message noise, HTTPS, PWA, notifications, AI keys, narrative history) still stands below.
+
+### Memory
+/areas/pump-screener.md (user memory) has the basics; profile says Hinglish short, tables, 2-4 questions.
