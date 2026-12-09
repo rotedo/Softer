@@ -97,6 +97,12 @@ def flush(token):
         RS._req("PUT", f"{api}/contents/tg_inbox/messages.json", tok, body)
         store.kv_set(KEY + "_dirty", "")
         return "ok"
+    except urllib.error.HTTPError as e:
+        try:
+            msg = json.loads(e.read() or b"{}").get("message", "")
+        except Exception:
+            msg = ""
+        return f"HTTP {e.code} {msg}"[:200] + " | fix: GitHub token needs repository rotedo/Softer + Contents: Read and write"
     except Exception as e:
         return str(e)[:160]
 

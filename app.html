@@ -390,7 +390,7 @@ const tfr=()=>{$('#stf').innerHTML=allTf().map(t=>`<button data-tf="${t[0]}" cla
 
 
 /* ---------------- Lab results ---------------- */
-function mdh(t){const o=[],L=t.split('\n');let i=0,u=false;const b=x=>esc(x),end=()=>{if(u){o.push('</ul>');u=false}};
+function mdh(t){const o=[],L=t.split('\n');let i=0,u=false;const b=x=>esc(x).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>'),end=()=>{if(u){o.push('</ul>');u=false}};
  while(i<L.length){const l=L[i];
   if(l.startsWith('|')){end();const r=[];while(i<L.length&&L[i].startsWith('|')){if(!/^\|[-| ]+\|$/.test(L[i]))r.push(L[i].slice(1,-1).split('|'));i++}
    o.push('<div style="overflow-x:auto;margin:8px 0"><table style="border-collapse:collapse;font-size:12.5px;white-space:nowrap">'+r.map((c,k)=>'<tr>'+c.map(x=>'<'+(k?'td':'th')+' style="border:1px solid var(--line);padding:5px 8px;text-align:left">'+b(x.trim())+'</'+(k?'td':'th')+'>').join('')+'</tr>').join('')+'</table></div>');continue}
@@ -674,7 +674,7 @@ async function tg(){
   $('#tts').onclick=async()=>{try{const r=await post('/api/telegram/test');note('tx',r.ok?'Message sent':r.error,r.ok)}catch(e){note('tx',e.message,0)}};
  }catch(e){$('#s-tg').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}}
 async function ghCard(){const e=$('#s-gh');if(!e)return;let on=false;try{on=(await api('/api/replay_token')).set}catch(x){}
- e.innerHTML=`<div class="card"><h3>GitHub (Lab results)</h3><small>${on?'Token saved. The Lab results page uses it to read the lab branches and their status.':'Optional. Paste a fine-grained GitHub token (repository rotedo/Softer only, Contents: Read). The Lab results page uses it.'}</small><input id="ght" type="password" placeholder="${on?'Token saved (paste to replace)':'github_pat_...'}" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="row"><button class="b p" id="ghs">Save</button>${on?'<button class="b" id="ghr">Remove</button>':''}<span id="ghx"></span></div></div>`;
+ e.innerHTML=`<div class="card"><h3>GitHub token (Telegram inbox + Lab results)</h3><small>${on?'Token saved. Used to copy forwarded Telegram messages to the tg-inbox branch and to read Lab results. If the bot says HTTP 403: open the token on github.com and set Repository = Softer, Contents = Read and write.':'Paste a fine-grained GitHub token (repository rotedo/Softer only, Contents: Read and write). Needed for forwarded Telegram messages; Lab results also use it.'}</small><input id="ght" type="password" placeholder="${on?'Token saved (paste to replace)':'github_pat_...'}" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="row"><button class="b p" id="ghs">Save</button>${on?'<button class="b" id="ghr">Remove</button>':''}<span id="ghx"></span></div></div>`;
  $('#ghs').onclick=async()=>{const v=$('#ght').value.trim();if(!v)return;try{await post('/api/replay_token',{token:v});note('ghx','Saved',1);ghCard()}catch(x){note('ghx',x.message,0)}};
  const r=$('#ghr');if(r)r.onclick=async()=>{try{await post('/api/replay_token',{token:''});ghCard()}catch(x){note('ghx',x.message,0)}}}
 async function oc(){
