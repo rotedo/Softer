@@ -9,7 +9,7 @@ NUM = r"([0-9]*\.[0-9]+|[0-9]+)"
 def parse(text):
     u = text.upper()
     m = re.search(r"\b(LONG|SHORT|BUY|SELL)\b", u)
-    c = re.search(r"\$?\b([A-Z0-9]{2,15})\s*/\s*USDT", u) or re.search(r"#?\b([A-Z0-9]{2,15})USDT\b", u)
+    c = re.search(r"\$?\b([A-Z0-9]{1,15})\s*/\s*USDT", u) or re.search(r"#?\b([A-Z0-9]{2,15})USDT\b", u)
     if not (m and c): return None
     side = "LONG" if m.group(1) in ("LONG", "BUY") else "SHORT"
     tps = [float(x[1]) for x in re.findall(r"\bTP\s*(\d)\s*[:\-=]?\s*" + NUM, u)]
