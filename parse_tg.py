@@ -16,10 +16,11 @@ def parse(text):
     if not tps: return None
     sl = re.search(r"(?:STOP\s*LOSS|\bSL\b)\s*[:\-=]?\s*" + NUM, u)
     ent = None
-    em = re.search(r"ENTRY[^\n:]*[:\-=]\s*([^\n]*)", u)
+    em = re.search(r"ENTRY(.*?)(?:LEVERAGE|TAKE PROFIT|TARGET|\bTP\s*\d|STOP|\bSL\b|$)", u, re.S)
     if em and not re.search(r"CMP|MARKET|NOW", em.group(1)):
-        nums = [float(x) for x in re.findall(NUM, em.group(1))]
-        if nums: ent = sum(nums) / len(nums)
+        seg = em.group(1)
+        nums = [float(x) for x in re.findall(r"[:=\-\u2013]\s*" + NUM, seg)] or [float(x) for x in re.findall(r"[0-9]*\.[0-9]+", seg)]
+        if nums: ent = sum(nums) / len(nums)      # two entry levels -> their average
     lv = re.search(r"(\d+)\s*X", u)
     return {"sym": c.group(1), "side": side, "entry": ent, "sl": float(sl.group(1)) if sl else None, "tp": tps, "lev": int(lv.group(1)) if lv else None}
 
