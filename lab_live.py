@@ -23,6 +23,19 @@ def _tok():
     return (store.kv_get("gh_token", "") or "").strip()
 
 
+def _main_files(tok):
+    """result files that already exist on main = old results carried into every lab branch; the new ones are listed (and opened) first"""
+    c = _C.get("main")
+    if c and time.time() - c[0] < 600:
+        return c[1]
+    try:
+        s = {f["name"] for f in _get("/contents/lab_results?ref=main", tok)}
+    except Exception:
+        s = set()
+    _C["main"] = (time.time(), s)
+    return s
+
+
 def listing(n=8):
     tok = _tok()
     if not tok:
@@ -53,6 +66,8 @@ def listing(n=8):
                 files = [f["name"] for f in _get(f"/contents/lab_results?ref={b}", tok) if f["name"].endswith(".md")]
             except urllib.error.HTTPError:
                 pass
+            mf = _main_files(tok)
+            files = [f for f in files if f not in mf] + [f for f in files if f in mf]
             out.append({"b": b, "run": run, "files": files})
         res = {"labs": out}
         _C["list"] = (time.time(), res)
