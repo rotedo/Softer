@@ -1,5 +1,5 @@
 name: lab44
-# full SMC confluence test. Runs on branch lab44 only, never touches main (the server is not restarted)
+# Telegram group trades check. Reads the forwarded messages from branch tg-inbox. Runs on branch lab44 only, never touches main (the server is not restarted)
 on:
   push:
     branches: ["lab44"]
@@ -15,6 +15,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Read forwarded Telegram messages
+        run: |
+          git fetch --depth=1 origin tg-inbox
+          git show FETCH_HEAD:tg_inbox/messages.json > messages.json
+          python parse_tg.py messages.json tg_trades.json
       - name: Study
         run: |
           pip install numpy websockets

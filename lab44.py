@@ -1,13 +1,16 @@
-"""Channel-trade checker (GitHub Actions: lab44.yml). Input: tg_trades.json = [{"sym":"BTC","side":"LONG","t":unix_seconds,"entry":..,"sl":..,"tp":[..],"lev":10,"ch":"name"}]
-For each posted trade, on real CoinDCX 5m candles: did it fill (entry touched within 24h; no entry price = market at post time), did it hit SL or the first / last TP, how long it took.
-Money (account Rs 10,000, cross margin, fee 0.08% + slippage 0.10% per side):
- A) Rs 200 margin per trade at 5x   B) Rs 200 margin at the leverage written in the post   C) risk Rs 200 per trade (position = 200 / stop distance, so the stop = Rs 200 loss)
--> lab_results/tg_check.md"""
-import json, os, statistics as S
+"""Telegram group trades check (GitHub Actions: lab44.yml). Input tg_trades.json (made by parse_tg.py from the forwarded messages).
+OWNER'S RULE: NO stop loss. Liquidation IS the stop. Account Rs 1000, Rs 200 margin per trade (up to 5 open at once, cash must cover margin).
+Leverage per trade = the one whose liquidation price sits where the group's stop loss was (liq distance ~ 1/lev - 0.5%); no SL posted -> 10x. Capped 1x-50x.
+On real CoinDCX 5m candles: filled? (CMP = close of the post candle), which comes first: target or liquidation, minutes/candles to it.
+Fee 0.08% + slippage 0.10% per side. Funding ignored. Max hold 14 days. -> lab_results/tg_check.md"""
+import json, os, statistics as S, math
+import numpy as np
 import lab30 as L
 
-FEE, SLIP, HOLD = 0.0008, 0.001, 72 * 12
-ACC = 10000.0
+FEE, SLIP, MM = 0.0008, 0.001, 0.005
+HOLD = 14 * 288
+START, MARGIN, CAP = 1000.0, 200.0, 5
+FAKE = os.environ.get("FAKE") == "1"
 
 
 def pair(sym):
@@ -15,6 +18,13 @@ def pair(sym):
     for p in (f"B-{sym}_USDT", f"B-1000{sym}_USDT"):
         if p in PAIRS: return p
     return None
+
+
+def lev_for(tr, ent):
+    if tr.get("sl"):
+        s = abs(ent - tr["sl"]) / ent
+        return int(min(50, max(1, math.floor(1 / (s + MM)))))
+    return 10
 
 
 def run1(rows, tr):
@@ -29,65 +39,89 @@ def run1(rows, tr):
         else: return {"fill": False}
     else:
         e = rows[i]["c"]
-    ent = e * (1 + d * SLIP); sl = tr["sl"]; tps = sorted(tr["tp"], key=lambda x: d * x)
-    out = {"fill": True, "e": ent, "mins": None}
-    risk = d * (ent - sl) / ent
-    if risk <= 0.001: return None
-    best = {}
+    ent = e * (1 + d * SLIP)
+    lev = lev_for(tr, ent)
+    liq = ent * (1 - d * (1 / lev - MM))
+    tps = sorted(tr["tp"], key=lambda x: d * x)
+    if d * (tps[0] - ent) <= 0: return None     # target on the wrong side of the entry price: bad levels
+    out = {"fill": True, "sym": tr["sym"], "side": tr["side"], "t": rows[i]["t"], "lev": lev, "liqd": (1 / lev - MM) * 100, "ch": tr.get("ch", ""), "best": {}}
     for name, tp in (("tp1", tps[0]), ("tpL", tps[-1])):
         res = None
         for k in range(i + 1, min(len(rows), i + 1 + HOLD)):
             r = rows[k]
-            ws = r["l"] <= sl if lg else r["h"] >= sl
-            wt = r["h"] >= tp if lg else r["l"] <= tp
-            if ws and not wt or ws and wt: res = ("sl", sl, (k - i) * 5); break
-            if wt: res = ("tp", tp, (k - i) * 5); break
-        if res is None: res = ("time", rows[min(len(rows) - 1, i + HOLD)]["c"], HOLD * 5)
-        x = res[1] * (1 - d * SLIP)
-        ret = d * (x / ent - 1) - 2 * FEE
-        best[name] = {"how": res[0], "mins": res[2], "ret": ret}
-    out.update(risk=risk, best=best, lev=tr.get("lev") or 5, sym=tr["sym"], side=tr["side"], t=tr["t"], ch=tr.get("ch", ""))
+            lq = r["l"] <= liq if lg else r["h"] >= liq
+            hit = r["h"] >= tp if lg else r["l"] <= tp
+            if lq: res = ("liq", liq, k - i); break          # liquidation first when both in one candle
+            if hit: res = ("tp", tp, k - i); break
+        if res is None:
+            k = min(len(rows) - 1, i + HOLD); res = ("open", rows[k]["c"], k - i)
+        if res[0] == "liq": pnl = -MARGIN
+        else:
+            x = res[1] * (1 - d * SLIP)
+            pnl = max(MARGIN * lev * (d * (x / ent - 1) - 2 * FEE), -MARGIN)
+        out["best"][name] = {"how": res[0], "candles": res[2], "mins": res[2] * 5, "pnl": pnl, "tp": tp}
     return out
+
+
+def account(ok, tp):
+    cash, openl, taken, skip, low = START, [], 0, 0, START
+    for r in sorted(ok, key=lambda x: x["t"]):
+        t = r["t"]
+        for x in [x for x in openl if x[0] <= t]:
+            cash += x[1]; openl.remove(x)
+        if cash - MARGIN * len(openl) < MARGIN or len(openl) >= CAP: skip += 1; continue
+        b = r["best"][tp]
+        openl.append((t + b["mins"] * 60000, MARGIN + b["pnl"])); cash -= MARGIN; taken += 1
+        low = min(low, cash + MARGIN * len(openl))
+    return cash + sum(x[1] for x in openl), taken, skip, low
 
 
 def main():
     global PAIRS
-    PAIRS = set(L.dcx_pairs())
     trades = json.load(open("tg_trades.json"))
-    L.T0 = min(t["t"] for t in trades) * 1000 - 86400000; L.WARM = 0
+    if FAKE:
+        PAIRS = {"B-AAA_USDT", "B-BBB_USDT"}
+        rng = np.random.default_rng(1)
+        t0 = int(L.NOW // 1000) - 20 * 86400
+        for tr in trades: tr["t"] = t0 + int(tr["t"] % 500000)
+        def fake(p):
+            n = 25 * 288; c = 1.0 * np.exp(np.cumsum(rng.normal(0, 0.003, n)))
+            return [{"t": int((L.NOW - (n - i) * 300000) // 300000 * 300000), "o": c[i], "h": c[i] * 1.002, "l": c[i] * 0.998, "c": c[i], "v": 1, "q": 1} for i in range(n)]
+        L.dcx_candles = fake
+    else:
+        PAIRS = set(L.dcx_pairs())
+        L.T0 = min(t["t"] for t in trades) * 1000 - 86400000; L.WARM = 0
     cache, res = {}, []
     for tr in trades:
         p = pair(tr["sym"])
-        if not p: res.append({"sym": tr["sym"], "skip": "not on CoinDCX futures"}); continue
+        if not p: res.append({"sym": tr["sym"], "skip": "CoinDCX futures par nahi"}); continue
         if p not in cache:
             try: cache[p] = L.dcx_candles(p)
             except Exception: cache[p] = []
         r = run1(cache[p], tr) if cache[p] else None
-        res.append(r or {"sym": tr["sym"], "skip": "no candle data / bad levels"})
+        res.append(r or {"sym": tr["sym"], "skip": "candle data nahi / galat level"})
     ok = [r for r in res if r.get("fill")]
-    P = ["# CHANNEL TRADES CHECK (real CoinDCX 5m candles)", "", f"Posted trades: {len(trades)} | checked: {len(ok)} | not filled: {sum(1 for r in res if r.get('fill') is False)} | skipped: {sum(1 for r in res if 'skip' in r)}", ""]
-    for tp in ("tp1", "tpL"):
-        P += [f"## Target = {'first TP' if tp == 'tp1' else 'last TP'}", "", "| | Trades | Hit target | Hit stop | Time-out | Avg min to target | Min | Max |", "|---|---|---|---|---|---|---|---|"]
-        w = [r for r in ok if r["best"][tp]["how"] == "tp"]; l = [r for r in ok if r["best"][tp]["how"] == "sl"]; o = [r for r in ok if r["best"][tp]["how"] == "time"]
-        m = [r["best"][tp]["mins"] for r in w]
-        P.append(f"| all | {len(ok)} | {len(w)} ({len(w)/max(1,len(ok))*100:.0f}%) | {len(l)} | {len(o)} | {S.mean(m) if m else 0:.0f} | {min(m) if m else 0} | {max(m) if m else 0} |")
-        P.append("")
-        P += ["| Money method (account Rs 10,000) | End balance | Total | Worst drawdown |", "|---|---|---|---|"]
-        for name in ("A: Rs200 margin, 5x", "B: Rs200 margin, posted leverage", "C: risk Rs200, stop = Rs200 loss"):
-            eq, pk, dd = ACC, ACC, 0
-            for r in sorted(ok, key=lambda x: x["t"]):
-                ret = r["best"][tp]["ret"]
-                if name[0] == "A": pnl = 200 * 5 * ret
-                elif name[0] == "B": pnl = 200 * r["lev"] * ret
-                else: pnl = 200 / r["risk"] * ret
-                pnl = max(pnl, -200 * (1.2 if name[0] == "C" else 1e9)) if name[0] == "C" else max(pnl, -200)   # margin trades cannot lose more than the Rs200 margin
-                eq += pnl; pk = max(pk, eq); dd = max(dd, 1 - eq / pk)
-            P.append(f"| {name} | Rs {eq:,.0f} | {eq-ACC:+,.0f} | {dd*100:.0f}% |")
-        P.append("")
-    P += ["## Per trade", "", "| Coin | Side | Channel | Result (first TP) | Minutes | Stop % | Lev |", "|---|---|---|---|---|---|---|"]
-    P += [f"| {r['sym']} | {r['side']} | {r['ch']} | {r['best']['tp1']['how']} | {r['best']['tp1']['mins']} | {r['risk']*100:.1f}% | {r['lev']} |" for r in ok]
+    nf = sum(1 for r in res if r.get("fill") is False); sk = sum(1 for r in res if "skip" in r)
+    P = ["# TELEGRAM GROUP TRADES (asli CoinDCX 5m candles)" if not FAKE else "# FAKE DATA - code check only", "",
+         f"- Group ne trades diye: {len(trades)} | jaanche gaye: {len(ok)} | entry nahi mili: {nf} | CoinDCX par nahi / data nahi: {sk}",
+         f"- Aapka niyam: Rs {START:.0f} account, har trade me Rs {MARGIN:.0f} margin, ek saath max {CAP}. SL nahi: liquidation hi stop hai.",
+         "- Leverage har trade ka alag: jahan liquidation group ke SL ki jagah par aaye. SL na ho to 10x.",
+         "- Fee 0.08% + slippage 0.10% har taraf. Funding nahi joda. Max 14 din ruka.", ""]
+    for tp, nm in (("tp1", "Pehla TP"), ("tpL", "Aakhri TP")):
+        w = [r for r in ok if r["best"][tp]["how"] == "tp"]; q = [r for r in ok if r["best"][tp]["how"] == "liq"]; o = [r for r in ok if r["best"][tp]["how"] == "open"]
+        m = [r["best"][tp]["mins"] for r in w]; cd = [r["best"][tp]["candles"] for r in w]
+        bal, taken, skip, low = account(ok, tp)
+        P += [f"## Target = {nm}", "", "| Kya hua | Trades |", "|---|---|",
+              f"| Target mila | {len(w)} ({len(w) / max(1, len(ok)) * 100:.0f}%) |", f"| Liquidation | {len(q)} |", f"| 14 din me kuch nahi | {len(o)} |",
+              f"| Target tak avg time | {S.mean(m) / 60 if m else 0:.1f} ghante ({S.mean(cd) if cd else 0:.0f} candles of 5 min) |",
+              f"| Sabse jaldi / sabse der | {min(m) if m else 0} min / {max(m) / 60 if m else 0:.1f} ghante |", "",
+              f"**Rs {START:.0f} ban gaye Rs {bal:,.0f}** ({bal - START:+,.0f}). Liye {taken} trades, paise na hone/5 ki limit se chhute {skip}. Sabse neeche account Rs {low:,.0f}.", ""]
+    P += ["## Har trade (pehla TP)", "", "| Coin | Side | Lev | Liq door | Natija | Time | Rs |", "|---|---|---|---|---|---|---|"]
+    for r in ok:
+        b = r["best"]["tp1"]
+        P.append(f"| {r['sym']} | {r['side']} | {r['lev']}x | {r['liqd']:.1f}% | {b['how']} | {b['mins'] / 60:.1f} h | {b['pnl']:+.0f} |")
     os.makedirs("lab_results", exist_ok=True)
-    open("lab_results/tg_check.md", "w", encoding="utf-8").write("\n".join(P) + "\n")
+    open("lab_results/" + ("tg_check_fake.md" if FAKE else "tg_check.md"), "w", encoding="utf-8").write("\n".join(P) + "\n")
     print("\n".join(P))
 
 
