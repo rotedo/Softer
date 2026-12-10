@@ -1,44 +1,48 @@
-# RENKO TEST (last 30 days, real CoinDCX 5m candles)
+# RENKO TEST (pichhle 30 din, asli CoinDCX candles)
 
-Coins 503 (BTC/ETH excluded). Rs 1000 margin at 5x = Rs 5000 per trade, fee 0.059% + slippage 0.10% per side, funding included, loss capped at margin. SL = bottom of last opposite brick, risk 0.6-6%, max hold 72h.
-News / narrative reasons cannot be tested for the past (no news history is stored): this test is price + volume only.
+- Coins: 503 (BTC/ETH nahi). Har trade = Rs 1000 margin x 5 = Rs 5000 position. Fee 0.059% + slippage 0.10% har taraf, funding shamil, nuksan margin se zyada nahi.
+- Data safai: 255 kharab candle (5 minute me 25% se zyada range) seedhi kar di.
+- SL = aakhri ulti brick ke neeche. News / narrative ka purana data nahi hai, isliye ye test sirf price + volume par hai.
+- Rs ke aankde = us setup ke SAARE signals ka jod (hazaaron coins/trades), ek account ka nahi. Account ka hisaab neeche alag hai.
 
-## 1. Kitna move pakda (every signal, no filter, exit = next opposite brick)
+## 1. Kitna move pakda (har signal, koi filter nahi)
 
-| Time frame | Brick | Setup | Trades | Avg best move (MFE) | Avg risk | Win | Avg net | Rs (1 trade = Rs1000 5x) |
-|---|---|---|---|---|---|---|---|---|
-| 15m | 1.0x | rev | 28585 | 2.82% | 2.14% | 28% | -0.37% | -531055 |
-| 15m | 1.0x | pull | 7521 | 3.62% | 2.16% | 35% | +0.22% | +84196 |
-| 15m | 2.0x | rev | 9954 | 4.95% | 3.52% | 34% | +0.01% | +7351 |
-| 15m | 2.0x | pull | 2587 | 5.24% | 3.54% | 33% | +0.17% | +22067 |
-| 1h | 1.0x | rev | 5945 | 5.61% | 3.79% | 35% | -0.04% | -12651 |
-| 1h | 1.0x | pull | 1322 | 6.68% | 3.83% | 39% | +0.98% | +64888 |
-| 1h | 2.0x | rev | 704 | 5.52% | 4.55% | 28% | -0.89% | -31475 |
-| 1h | 2.0x | pull | 201 | 7.94% | 4.79% | 49% | +1.79% | +17991 |
+| Setup | Trades | Avg best move | Win | Avg net per trade |
+|---|---|---|---|---|
+| 15m reversal brick 1x | 28667 | 2.8% | 27% | -0.44% |
+| 15m pullback brick 1x | 7538 | 3.6% | 35% | +0.23% |
+| 15m reversal brick 2x | 9985 | 4.9% | 34% | -0.07% |
+| 15m pullback brick 2x | 2619 | 5.6% | 35% | +0.53% |
+| 1h reversal brick 1x | 5864 | 5.7% | 35% | +0.00% |
+| 1h pullback brick 1x | 1323 | 6.8% | 39% | +0.99% |
+| 1h reversal brick 2x | 677 | 5.8% | 29% | -0.58% |
+| 1h pullback brick 2x | 218 | 8.6% | 50% | +2.49% |
 
-## 2. Honest test: choose on group A days 1-15, then judge
+Avg best move = trade me SL tak jaane se pehle price ne kitna favour me chala (average).
 
-| Rank | tf | brick | setup | conf | 1d rule | exit | A d1-15 (n/win/avg/Rs) | A d16-30 (n/win/avg/Rs) | B d16-30 (n/win/avg/Rs) | B all 30d Rs | Reverse side (control) A+B d16-30 Rs |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 1h | 1.0x | rev | no | on | 2R | 726/49%/+1.19%/+43151 | 653/33%/-0.40%/-12991 | 634/35%/-0.11%/-3623 | +63412 | -32916 |
-| 2 | 1h | 1.0x | rev | no | on | flip | 726/47%/+0.92%/+33546 | 653/30%/-0.36%/-11790 | 634/30%/-0.15%/-4909 | +33718 | - |
-| 3 | 1h | 1.0x | pull | no | on | 2R | 233/60%/+2.29%/+26711 | 160/41%/+0.79%/+6350 | 158/30%/-0.31%/-2456 | +59933 | -24812 |
-| 4 | 1h | 1.0x | pull | no | on | flip | 233/56%/+1.78%/+20735 | 160/39%/+2.37%/+18964 | 158/32%/+1.22%/+9609 | +77355 | - |
-| 5 | 15m | 2.0x | rev | no | off | 2R | 2296/39%/+0.18%/+20629 | 2616/35%/-0.23%/-30488 | 2525/36%/-0.06%/-7445 | -11173 | -155543 |
-| 6 | 15m | 2.0x | rev | no | on | 2R | 2296/39%/+0.18%/+20629 | 2616/35%/-0.23%/-30488 | 2525/36%/-0.06%/-7445 | -11173 | -155543 |
-| 7 | 1h | 1.0x | rev | yes | on | 2R | 260/54%/+1.44%/+18736 | 246/38%/+0.06%/+685 | 241/34%/-0.46%/-5566 | +26775 | -16606 |
-| 8 | 15m | 2.0x | pull | no | off | 2R | 669/42%/+0.51%/+17027 | 620/31%/-0.63%/-19638 | 576/31%/-0.48%/-13724 | -17135 | +2070 |
-| 9 | 15m | 2.0x | pull | no | on | 2R | 669/42%/+0.51%/+17027 | 620/31%/-0.63%/-19638 | 576/31%/-0.48%/-13724 | -17135 | +2070 |
-| 10 | 1h | 1.0x | rev | yes | on | flip | 260/50%/+1.28%/+16623 | 246/33%/-0.60%/-7395 | 241/27%/-0.76%/-9190 | +5250 | - |
+## 2. Kaun si setup chaaron hisson me chali
 
-Configs tested: 96. Profitable BOTH on group A d16-30 and group B d16-30 (min 10 trades each): **20**. By luck alone about a quarter would pass, so judge by the table, not by one row.
+Total 72 setups jaanchi. Teen hisson me profit (A pehle 15 din, A baad ke 15 din, B naye coins baad ke 15 din): **9**. Chautha hissa B pehle 15 din (coins aur samay dono pehle kabhi nahi dekhe) asli imtihaan hai.
 
-## 3. Rs 1000 at 5x, one account, one trade at a time, all coins, full 30 days (top 3 configs from table 2)
+| # | Setup | A pehle 15 din | A baad 15 din | B baad 15 din | B pehle 15 din (nayi) |
+|---|---|---|---|---|---|
+| 1 | 15m · brick 2x · pullback · exit agli ulti brick | +16,821 (667) | +17,931 (641) | +20,244 (605) | +14,649 (706) |
+| 2 | 1h · brick 1x · pullback · exit agli ulti brick · 1-din trend rule | +20,327 (236) | +21,238 (180) | +15,263 (166) | +26,296 (243) |
+| 3 | 1h · brick 1x · pullback · exit agli ulti brick | +10,738 (362) | +25,503 (319) | +10,714 (279) | +18,760 (363) |
+| 4 | 1h · brick 1x · pullback · exit 2x risk · 1-din trend rule | +25,244 (236) | +9,282 (180) | +4,123 (166) | +32,011 (243) |
+| 5 | 1h · brick 1x · pullback · exit agli ulti brick · volume/pin filter · 1-din trend rule | +6,888 (98) | +7,904 (55) | +3,811 (48) | +9,391 (99) |
+| 6 | 15m · brick 2x · pullback · exit agli ulti brick · volume/pin filter | +16,378 (388) | +3,789 (287) | +7,970 (282) | +12,728 (386) |
+| 7 | 15m · brick 1x · pullback · exit 2x risk | +3,357 (2055) | +3,385 (1720) | +19,821 (1750) | -5,805 (2013) |
+| 8 | 15m · brick 2x · reversal · exit 2x risk · volume/pin filter | +8,703 (1011) | +2,480 (1132) | +16,156 (1046) | +1,335 (1112) |
 
-| Rank | tf | brick | setup | exit | Trades taken | Rs 1000 became |
-|---|---|---|---|---|---|---|
-| 1 | 1h | 1.0x | rev | 2R | 80 | 0 |
-| 2 | 1h | 1.0x | rev | flip | 82 | 0 |
-| 3 | 1h | 1.0x | pull | 2R | 38 | 128 |
+Cell = Rs (trades). Group A/B = coins ki aadhi-aadhi list.
 
-Caution: a 30-day path is one sample. Picking the config AFTER seeing 30 days flatters it, which is why table 2 judges on unseen coins and days.
+## 3. Rs 1000 ka account (5x), pure 30 din, saare coins
+
+| Setup | Trades | Sab Rs1000 ek trade me | Rs200 har trade me (max 5 saath) |
+|---|---|---|---|
+| 15m · brick 2x · pullback · exit agli ulti brick | 2619 | Rs 6 | Rs 181 (63 liye, 2556 chhute) |
+| 1h · brick 1x · pullback · exit agli ulti brick · 1-din trend rule | 825 | Rs 59 | Rs 267 (63 liye, 762 chhute) |
+| 1h · brick 1x · pullback · exit agli ulti brick | 1323 | Rs 28 | Rs 407 (53 liye, 1270 chhute) |
+
+Dhyan: setup 30 din dekhkar chuni gayi hai, isliye ye aankde zyada achhe dikhte hain. Sach ki parakh table 2 ka aakhri column hai.
