@@ -185,65 +185,108 @@ def path(tr):
     return eq
 
 
+def sane(rows):
+    """glitch candles (5m high/low range > 25%) are flattened to the previous close. returns how many"""
+    bad, prev = 0, rows[0]["c"]
+    for r in rows:
+        if r["l"] <= 0 or r["h"] / r["l"] > 1.25:
+            r["o"] = r["h"] = r["l"] = r["c"] = prev; bad += 1
+        prev = r["c"]
+    return bad
+
+
+def path_fixed(tr, margin=200.0, cap=5):
+    """Rs1000 account, fixed Rs200 margin per trade at 5x, up to 5 trades at once (cash must cover the margin). tr: (t_entry_ms, hold_h, net)"""
+    cash, openl, taken, skip = MARGIN, [], 0, 0
+    for t, hold, net in sorted(tr):
+        for x in [x for x in openl if x[0] <= t]:
+            cash += x[1]; openl.remove(x)
+        if cash - margin * len(openl) < margin or len(openl) >= cap: skip += 1; continue
+        openl.append((t + hold * 3600000, margin + max(margin * LEV * net, -margin))); cash -= margin; taken += 1
+    return cash + sum(x[1] for x in openl), taken, skip
+
+
+NM = {"swing": "swing high/low", "2R": "2x risk", "flip": "agli ulti brick"}
+
+
+def label(c):
+    tf, m, s, cf, ct, ex = c
+    return f"{tf} · brick {m:g}x · {'pullback' if s == 'pull' else 'reversal'} · exit {NM[ex]}" + (" · volume/pin filter" if cf else "") + (" · 1-din trend rule" if ct and tf == "1h" else "")
+
+
 def main():
     pairs = ["B-C%02d_USDT" % i for i in range(24)] if FAKE else L.dcx_pairs()
     with ThreadPoolExecutor(5) as ex:
         raw = {s: r for s, r in ex.map(load, pairs) if r}
     raw = {s: r for s, r in raw.items() if s not in L.MAJ}
-    print("coins", len(raw))
+    bad = sum(sane(r) for r in raw.values())
+    print("coins", len(raw), "glitch candles", bad)
     with ProcessPoolExecutor(os.cpu_count() or 2) as ex:
         res = dict(ex.map(coin, sorted(raw.items())))
     syms = sorted(res)
     grp = {s: ("A" if i % 2 == 0 else "B") for i, s in enumerate(syms)}
-    cfgs = [(tf, m, s, cf, ct, ex) for tf in TFS for m in MULTS for s in STRATS for cf in (0, 1) for ct in (0, 1) for ex in EXITS]
+    cfgs = []
+    seen = set()
+    for tf in TFS:
+        for m in MULTS:
+            for s_ in STRATS:
+                for cf in (0, 1):
+                    for ct in (0, 1):
+                        if tf == "15m" and ct: continue   # the 1-day rule only changes 1h trades
+                        for ex_ in EXITS: cfgs.append((tf, m, s_, cf, ct, ex_))
 
-    def pick(cfg, g=None, d0=0, d1=TDAYS, mirror=False):
-        tf, m, s, cf, ct, ex = cfg
+    def pick(cfg, g=None, d0=0, d1=TDAYS):
+        tf, m, s_, cf, ct, ex_ = cfg
         out = []
         for sym in syms:
             if g and grp[sym] != g: continue
-            for t, d, risk, conf, ctr, r, mir in res[sym].get((tf, m, s), []):
+            for t, d, risk, conf, ctr, r, mir in res[sym].get((tf, m, s_), []):
                 dd = (t - T0) // DAY
                 if not d0 <= dd < d1: continue
                 if cf and not conf: continue
-                if ct and tf == "1h" and ctr: continue
-                x = mir if mirror else r[ex]
-                if x is None or (mirror and ex != "2R"): continue
+                if ct and ctr: continue
+                x = r[ex_]
+                if x is None: continue
                 out.append((x[0], t, x[2], x[3], sym))
         return out
-    P = ["# RENKO TEST (last 30 days, real CoinDCX 5m candles)" if not FAKE else "# RENKO TEST - FAKE RANDOM DATA, code check only", "",
-         f"Coins {len(syms)} (BTC/ETH excluded). Rs 1000 margin at 5x = Rs 5000 per trade, fee {FEE*100:.3f}% + slippage {SLIP*100:.2f}% per side, funding included, loss capped at margin. SL = bottom of last opposite brick, risk 0.6-6%, max hold 72h.",
-         "News / narrative reasons cannot be tested for the past (no news history is stored): this test is price + volume only.", "",
-         "## 1. Kitna move pakda (every signal, no filter, exit = next opposite brick)", "",
-         "| Time frame | Brick | Setup | Trades | Avg best move (MFE) | Avg risk | Win | Avg net | Rs (1 trade = Rs1000 5x) |", "|---|---|---|---|---|---|---|---|---|"]
+
+    def rs(tr): return sum(x[0] for x in tr) * POS
+    def cell(tr): return f"{rs(tr):+,.0f} ({len(tr)})"
+    rob = []
+    for c in cfgs:
+        A1, A2, B2, B1 = pick(c, "A", 0, 15), pick(c, "A", 15), pick(c, "B", 15), pick(c, "B", 0, 15)
+        if min(len(A1), len(A2), len(B2)) >= 15 and rs(A1) > 0 and rs(A2) > 0 and rs(B2) > 0:
+            rob.append((min(rs(A1), rs(A2), rs(B2)), c, A1, A2, B2, B1))
+    rob.sort(key=lambda x: -x[0])
+    P = ["# RENKO TEST (pichhle 30 din, asli CoinDCX candles)" if not FAKE else "# RENKO TEST - FAKE RANDOM DATA, code check only", "",
+         f"- Coins: {len(syms)} (BTC/ETH nahi). Har trade = Rs 1000 margin x 5 = Rs 5000 position. Fee 0.059% + slippage 0.10% har taraf, funding shamil, nuksan margin se zyada nahi.",
+         f"- Data safai: {bad} kharab candle (5 minute me 25% se zyada range) seedhi kar di.",
+         "- SL = aakhri ulti brick ke neeche. News / narrative ka purana data nahi hai, isliye ye test sirf price + volume par hai.",
+         "- Rs ke aankde = us setup ke SAARE signals ka jod (hazaaron coins/trades), ek account ka nahi. Account ka hisaab neeche alag hai.", "",
+         "## 1. Kitna move pakda (har signal, koi filter nahi)", "",
+         "| Setup | Trades | Avg best move | Win | Avg net per trade |", "|---|---|---|---|---|"]
     for tf in TFS:
         for m in MULTS:
-            for s in STRATS:
-                tr = pick((tf, m, s, 0, 0, "flip"))
-                rk = [d for sym in syms for _, _, d, _, _, _, _ in res[sym].get((tf, m, s), [])]
+            for s_ in STRATS:
+                tr = pick((tf, m, s_, 0, 0, "flip"))
                 S = st(tr)
-                P.append(f"| {tf} | {m}x | {s} | {S[0]} | {S[4]:.2f}% | {(np.mean(rk) * 100 if rk else 0):.2f}% | {S[1]:.0f}% | {S[2]:+.2f}% | {S[3]:+.0f} |")
-    ranked = sorted([c for c in cfgs if len(pick(c, "A", 0, 15)) >= 25], key=lambda c: -st(pick(c, "A", 0, 15))[3])
-    P += ["", "## 2. Honest test: choose on group A days 1-15, then judge", "",
-          "| Rank | tf | brick | setup | conf | 1d rule | exit | A d1-15 (n/win/avg/Rs) | A d16-30 (n/win/avg/Rs) | B d16-30 (n/win/avg/Rs) | B all 30d Rs | Reverse side (control) A+B d16-30 Rs |", "|---|---|---|---|---|---|---|---|---|---|---|---|"]
-    both = 0
-    for c in cfgs:
-        if st(pick(c, "A", 15))[3] > 0 and st(pick(c, "B", 15))[3] > 0 and len(pick(c, "A", 15)) >= 10 and len(pick(c, "B", 15)) >= 10: both += 1
-    for i, c in enumerate(ranked[:10], 1):
-        a1, a2, b2, b = st(pick(c, "A", 0, 15)), st(pick(c, "A", 15)), st(pick(c, "B", 15)), st(pick(c))
-        ctl = st(pick(c, None, 15, TDAYS, mirror=True))[3] if c[5] == "2R" else None
-        f = lambda s: f"{s[0]}/{s[1]:.0f}%/{s[2]:+.2f}%/{s[3]:+.0f}"
-        P.append(f"| {i} | {c[0]} | {c[1]}x | {c[2]} | {'yes' if c[3] else 'no'} | {'on' if c[4] else 'off'} | {c[5]} | {f(a1)} | {f(a2)} | {f(b2)} | {b[3]:+.0f} | {'-' if ctl is None else f'{ctl:+.0f}'} |")
-    P += ["", f"Configs tested: {len(cfgs)}. Profitable BOTH on group A d16-30 and group B d16-30 (min 10 trades each): **{both}**. By luck alone about a quarter would pass, so judge by the table, not by one row.", "",
-          "## 3. Rs 1000 at 5x, one account, one trade at a time, all coins, full 30 days (top 3 configs from table 2)", "", "| Rank | tf | brick | setup | exit | Trades taken | Rs 1000 became |", "|---|---|---|---|---|---|---|"]
-    for i, c in enumerate(ranked[:3], 1):
+                P.append(f"| {tf} {'pullback' if s_ == 'pull' else 'reversal'} brick {m:g}x | {S[0]} | {S[4]:.1f}% | {S[1]:.0f}% | {S[2]:+.2f}% |")
+    P += ["", "Avg best move = trade me SL tak jaane se pehle price ne kitna favour me chala (average)."]
+    P += ["", "## 2. Kaun si setup chaaron hisson me chali", "",
+          f"Total {len(cfgs)} setups jaanchi. Teen hisson me profit (A pehle 15 din, A baad ke 15 din, B naye coins baad ke 15 din): **{len(rob)}**. Chautha hissa B pehle 15 din (coins aur samay dono pehle kabhi nahi dekhe) asli imtihaan hai.", "",
+          "| # | Setup | A pehle 15 din | A baad 15 din | B baad 15 din | B pehle 15 din (nayi) |", "|---|---|---|---|---|---|"]
+    for i, (_, c, A1, A2, B2, B1) in enumerate(rob[:8], 1):
+        P.append(f"| {i} | {label(c)} | {cell(A1)} | {cell(A2)} | {cell(B2)} | {cell(B1)} |")
+    P += ["", "Cell = Rs (trades). Group A/B = coins ki aadhi-aadhi list."]
+    P += ["", "## 3. Rs 1000 ka account (5x), pure 30 din, saare coins", "",
+          "| Setup | Trades | Sab Rs1000 ek trade me | Rs200 har trade me (max 5 saath) |", "|---|---|---|---|"]
+    for _, c, *_r in rob[:3]:
         tr = [(t, h, n) for n, t, h, _, _ in pick(c)]
-        eq = path(tr)
-        taken, free = 0, 0
-        for t, h, n in sorted(tr):
-            if t >= free: taken += 1; free = t + h * 3600000
-        P.append(f"| {i} | {c[0]} | {c[1]}x | {c[2]} | {c[5]} | {taken} | {eq:,.0f} |")
-    P += ["", "Caution: a 30-day path is one sample. Picking the config AFTER seeing 30 days flatters it, which is why table 2 judges on unseen coins and days."]
+        full = path(tr)
+        fx, taken, skip = path_fixed(tr)
+        P.append(f"| {label(c)} | {len(tr)} | Rs {full:,.0f} | Rs {fx:,.0f} ({taken} liye, {skip} chhute) |")
+    if not rob: P.append("| koi setup teeno hisson me nahi chali | - | - | - |")
+    P += ["", "Dhyan: setup 30 din dekhkar chuni gayi hai, isliye ye aankde zyada achhe dikhte hain. Sach ki parakh table 2 ka aakhri column hai."]
     os.makedirs("lab_results", exist_ok=True)
     name = "renko_test_fake.md" if FAKE else "renko_test.md"
     open("lab_results/" + name, "w", encoding="utf-8").write("\n".join(P) + "\n")
