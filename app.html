@@ -146,7 +146,7 @@ const MIC='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="c
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const IC={home:'<path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/>',board:'<path d="M5 20V11M12 20V4M19 20v-6"/>',flow:'<path d="M4 7h11l-3-3M20 17H9l3 3"/>',narr:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/>',ai:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 17v4M17 19h4"/>',scripts:'<path d="M8 6l-5 6 5 6M16 6l5 6-5 6"/>',pump:'<path d="M3 12h4l3-7 4 14 3-7h4"/>',inbox:'<path d="M4 13l2-8h12l2 8v6H4zM4 13h5l1 2h4l1-2h5"/>',scan:'<path d="M3 17c3-8 5 2 9-5s5 2 9-6"/>',lab:'<path d="M9 3v6L4 19a1.5 1.5 0 001.3 2h13.4a1.5 1.5 0 001.3-2L15 9V3M8 3h8"/>',settings:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',warn:'<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>'};
 const ico=(n,z)=>'<svg class="ico" width="'+(z||20)+'" height="'+(z||20)+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+IC[n]+'</svg>';
-const NAV=[['home','home','Dashboard'],['board','board','Market board'],['flow','flow','Money flow'],['scan','scan','Pattern screener'],['pa','scan','Price action'],['drange','board','Daily Range'],['narr','narr','Narratives'],['unusual','scan','Unusual coins'],['sigrec','scan','Signal record'],['ai','ai','AI'],['scripts','scripts','Scripts'],['pump','pump','Pump system'],['inbox','inbox','Alert Inbox'],['lab','lab','Lab results'],['research','scan','Pump Research'],['settings','settings','Settings']];
+const NAV=[['home','home','Dashboard'],['board','board','Market board'],['flow','flow','Money flow'],['scan','scan','Pattern screener'],['pa','scan','Price action'],['drange','board','Daily Range'],['narr','narr','Narratives'],['unusual','scan','Unusual coins'],['sigrec','scan','Signal record'],['ai','ai','AI'],['scripts','scripts','Scripts'],['pump','pump','Pump system'],['inbox','inbox','Alert Inbox'],['alerts','inbox','Alerts'],['lab','lab','Lab results'],['research','scan','Pump Research'],['settings','settings','Settings']];
 let TAB='home',HIST=[],TIMER=null,EDIT=null,NSORT='hot';
 async function api(p,o={}){const r=await fetch(p,Object.assign({credentials:'same-origin',headers:{}},o));
   if(r.status===401){login();throw new Error('login required')}
@@ -180,7 +180,7 @@ function drawerPaint(){$('#dm').innerHTML=NAV.map(n=>`<button class="opt ${n[0]=
 function setMain(h){const m=$('#m');m.innerHTML=h;m.classList.remove('enter');void m.offsetWidth;m.classList.add('enter');m.scrollTop=0}
 function show(t){clearInterval(TIMER);busy(0);
  TAB=t;$('#title').textContent=NAV.find(n=>n[0]==t)[2];drawerPaint();
- ({home,board,flow,scan,pa,drange,narr,ai,scripts,pump,inbox,lab,research,unusual,sigrec,settings})[t]();ageLine(t)}
+ ({home,board,flow,scan,pa,drange,narr,ai,scripts,pump,inbox,alerts,lab,research,unusual,sigrec,settings})[t]();ageLine(t)}
 const AGEK={narr:[['narratives','Narratives'],['narr_coins','Coins match']],board:[['board','Board']],flow:[['board','Board']],unusual:[['board','Board']]};
 let AGET=0;
 function ageLine(t){clearInterval(AGET);if(!AGEK[t])return;const paint=async()=>{if(TAB!=t)return;try{const a=await api('/api/ages');const m=$('#m');if(!m||TAB!=t)return;let e=$('#agel');if(!e){e=document.createElement('div');e.id='agel';e.style.cssText='font-size:12px;opacity:.75;padding:2px 4px 6px';m.insertBefore(e,m.firstChild)}
@@ -431,6 +431,13 @@ async function labLive(first){if(TAB!='lab')return;
  }catch(e){if($('#lv'))$('#lv').innerHTML='<div class="card bad">'+esc(e.message)+'</div>'}}
 
 /* ---------------- 24h Alert Inbox ---------------- */
+function alerts(){
+ setMain('<div id="alr">'+skRows(4)+'</div>');
+ const load=async()=>{try{const d=await api('/api/alerts');if(TAB!='alerts'||!$('#alr'))return;
+  $('#alr').innerHTML='<div class="card"><h3>Telegram Alerts</h3><small>Har alert ka apna ON/OFF. OFF = us type ka ek bhi message Telegram par nahi jayega (bhejne se theek pehle switch dekha jata hai). Ye sirf Telegram ke liye hain.</small>'+
+  d.rows.map(r=>`<div class="row" style="padding:8px 0;border-top:1px solid var(--line)"><span class="grow">${esc(r.name)}<br><small>${r.last?'Aakhri koshish: '+ftx(r.last.ts)+' &rarr; '+esc(r.last.res):'Abhi tak koi koshish nahi'}</small>${r.info?'<br><small>'+esc(r.info)+'</small>':''}</span><button class="b ${r.on?'p':''}" data-al="${esc(r.kind)}">${r.on?'ON':'OFF'}</button></div>`).join('')+'</div>';
+  $('#alr').querySelectorAll('[data-al]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await post('/api/alerts',{kind:b.dataset.al,on:b.textContent!='ON'})}catch(e){}load()})}catch(e){}};
+ load()}
 function inbox(){
  setMain('<div id="ibx">'+skRows(4)+'</div>');
  const d0=new Date();d0.setHours(0,0,0,0);

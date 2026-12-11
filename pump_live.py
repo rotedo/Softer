@@ -466,8 +466,9 @@ def alert_text(pair, c, res, imb):
 
 def _tg(text):
     try:
-        import archive
-        return archive.tg_message(text)
+        import notify_tg
+        ok = notify_tg.send("pump", text)   # the PUMP switch is checked right here, right now
+        return {"ok": ok, "error": "" if ok else "switch off or Telegram error (see Alerts page)"}
     except Exception as e:
         return {"ok": False, "error": str(e)}
 

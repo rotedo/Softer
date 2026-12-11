@@ -6,7 +6,7 @@ number per candle: 1 = long setup, -1 = short setup, 0 = nothing. Only the last 
   c[i] = {t,o,h,l,c,v,delta,bp,cvd,...}   f = {delta,bp,cvd,body,upper,lower}   helpers: sma ema highest lowest atr math
 """
 import asyncio, json, logging, time
-import aggregator as a, archive, backtester as bt, store
+import aggregator as a, archive, backtester as bt, notify_tg, store
 
 DEFAULT_SCRIPTS = [
     {"id": 1, "name": "Pump candle", "tf": "15m", "on": True, "code": '''# Big green/red candle: range above 3x ATR and closes near its extreme, with volume above 3x average
@@ -281,6 +281,17 @@ def analysis_summary(sym, tf):
     return json.dumps(analysis.summary(sym, tf), default=str)[:3000]
 
 
+def set_script_on(sid, on):
+    """switch one script ON/OFF (used by the Alerts page). -> False if no such script"""
+    s, ok = scripts(), False
+    for x in s:
+        if int(x["id"]) == int(sid):
+            x["on"], ok = bool(on), True
+    if ok:
+        store.scripts_set(s)
+    return ok
+
+
 def run_once():
     """one full pass over Tier 1 + Tier 2 (blocking; the loop runs it in a thread). -> list of new alerts"""
     out, checked = [], 0
@@ -299,6 +310,8 @@ def run_once():
             mine = wide()
         for tf in _tfs(sc["tf"]) or ["15m"]:
             for sym in mine:
+                if not notify_tg._script_on(sc["id"]):
+                    break  # switched OFF in the middle of this long cycle: stop right now
                 try:
                     cs = a.bundle(sym, tf, 120)["candles"]
                     if len(cs) < 40:
@@ -314,13 +327,15 @@ def run_once():
                     key = (sc["id"], sym, tf, cs[k]["t"])
                     if key in SENT:
                         continue
+                    if not notify_tg._script_on(sc["id"]):
+                        continue  # switch re-read right before the alert is made
                     SENT[key] = True
                     al = {"ts": int(time.time() * 1000), "script": sc["name"], "sym": sym, "tf": tf, "side": "long" if sig[k] > 0 else "short", "price": cs[k]["c"]}
                     msg = f"{'🟢' if sig[k] > 0 else '🔴'} {sym} {al['side'].upper()} | {sc['name']} | {tf} | price {al['price']}"
                     if cfg().get("ai"):
                         note = _ai_note(al)
                         msg += ("\n" + note) if note else ""
-                    al["sent"] = archive.tg_message(msg)["ok"]
+                    al["sent"] = notify_tg.send("script:%s" % sc["id"], msg)
                     try:
                         import unusual_log
                         unusual_log.signal("SCRIPT:" + sc["name"], sym, al["price"], tf, al["side"])
@@ -409,7 +424,7 @@ def spike_once(rows=None):
             mins = max(1, round((now_ms - base[0]) / 60000))
             al = {"ts": now_ms, "script": "SPIKE", "sym": sym, "tf": f"{mins}m", "side": "long" if ch > 0 else "short", "price": h[-1][1], "chg": round(ch, 2)}
             msg = f"⚡ SPIKE {sym} {ch:+.2f}% in {mins} min | price {h[-1][1]}"
-            al["sent"] = archive.tg_message(msg)["ok"]
+            al["sent"] = notify_tg.send("spike", msg)
             _push(al)
             out.append(al)
     return out

@@ -12,7 +12,7 @@ assert len(sent) == 1 and "AAA" in sent[0] and "PM" in sent[0] or "AM" in sent[0
 # switch off -> nothing
 N.set_pref("unusual", False)
 U.snapshot([dict(row, sym="BBB")], now=1_700_000_200)
-assert len(sent) == 1 and N.prefs() == {"unusual": False, "narr": True, "gainers": True, "setup10": True}
+assert len(sent) == 1 and N.prefs() == {"unusual": False, "narr": True, "gainers": True, "setup10": True, "spike": True, "pump": False, "renko": True}
 # narrative event
 T.record("ai", "AI", 5.0, [{"sym": "X1", "px": 1.0}], now=1_700_000_300)
 assert len(sent) == 2 and "AI" in sent[1] and "X1" in sent[1]
@@ -25,4 +25,25 @@ assert store.db().execute("select kind from signal_events").fetchone()[0] == "GA
 # daily cap
 for i in range(40): N.send("narr", "x")
 assert sum(1 for m in sent if m == "x") == N.CAP - 1 or len(sent) <= 3 + N.CAP, len(sent)
+# new kinds: spike follows SPIKE setting, pump follows pump scanner, scripts follow their own ON, renko capped at 100
+n0 = len(sent)
+N.set_pref("spike", False)
+assert store.kv_get("screener_cfg")["spike"]["on"] is False and N.send("spike", "s") is False and len(sent) == n0
+N.set_pref("spike", True); assert N.send("spike", "s") is True
+assert N.send("pump", "p") is False            # pump scanner is off by default
+N.set_pref("pump", True); assert N.send("pump", "p") is True
+store.scripts_set([{"id": 7, "name": "T", "tf": "15m", "on": True, "code": "", "coins": []}])
+assert N.send("script:7", "sc") is True
+N.set_pref("script:7", False)
+assert N.send("script:7", "sc") is False and not N._script_on(7)
+N.set_pref("script:7", True); assert N.send("script:7", "sc2") is True
+assert N.send("renko", "r", check=lambda: False) is False   # last-moment check
+for i in range(130): N.send("renko", "R")
+assert sum(1 for m in sent if m == "R") == 100, sum(1 for m in sent if m == "R")
+N.set_pref("renko", False); assert N.send("renko", "R") is False
+try:
+    N.set_pref("nope", True); raise SystemExit("should fail")
+except ValueError:
+    pass
+rows = N.listing(); assert {r["kind"] for r in rows} >= set(N.KINDS) | {"script:7"}
 print("NOTIFY OK")

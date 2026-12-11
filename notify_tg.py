@@ -3,8 +3,36 @@ Daily cap per kind so Telegram never floods. Time is always written exactly (12-
 import json, time
 import store
 
-KINDS = ("unusual", "narr", "gainers", "setup10")
-CAP = 30
+KINDS = ("unusual", "narr", "gainers", "setup10", "spike", "pump", "renko")
+NAMES = {"unusual": "Unusual coins (naya coin pakda gaya)", "narr": "Naya hot narrative", "gainers": "Naye top gainers (top-10 mein aaye)",
+         "setup10": "10% target setup (Lab page scanner)", "spike": "SPIKE (kuch minute me tez chaal)", "pump": "PUMP system ke saare message",
+         "renko": "RENKO pattern (5m aur 15m, 100 coins)"}
+CAP = 30                                   # per day per kind (the 4 original kinds)
+CAPS = {"renko": 100, "spike": None, "pump": None}   # None = no daily cap (they never had one)
+
+
+def _spike_on():
+    try:
+        return bool(((store.kv_get("screener_cfg", {}) or {}).get("spike") or {}).get("on", True))
+    except Exception:
+        return True
+
+
+def _pump_on():
+    try:
+        import sys
+        m = sys.modules.get("pump_live")
+        return bool(m.is_on()) if m else bool(store.kv_get("pump_live", False))
+    except Exception:
+        return False
+
+
+def _script_on(sid):
+    """read FRESH from the saved scripts each time: a script switched off in the middle of a long scan must stop at once"""
+    try:
+        return any(int(x["id"]) == int(sid) and bool(x.get("on")) for x in (store.scripts_get() or []))
+    except Exception:
+        return False
 
 
 def prefs():
@@ -12,16 +40,38 @@ def prefs():
         d = json.loads(store.kv_get("notify_prefs", "{}") or "{}")
     except Exception:
         d = {}
-    return {k: bool(d.get(k, True)) for k in KINDS}
+    out = {k: bool(d.get(k, True)) for k in KINDS}
+    out["spike"], out["pump"] = _spike_on(), _pump_on()      # these two ARE the SPIKE setting and the pump scanner switch
+    return out
 
 
 def set_pref(kind, on):
+    on = bool(on)
+    if str(kind).startswith("script:"):
+        import screener
+        if not screener.set_script_on(int(kind[7:]), on):
+            raise ValueError("unknown script")
+        return prefs()
     if kind not in KINDS:
         raise ValueError("unknown kind")
-    d = prefs()
-    d[kind] = bool(on)
-    store.kv_set("notify_prefs", json.dumps(d))
-    return d
+    if kind == "spike":
+        got = store.kv_get("screener_cfg", {}) or {}
+        got["spike"] = dict(got.get("spike") or {}, on=on)
+        store.kv_set("screener_cfg", got)
+    elif kind == "pump":
+        try:
+            import pump_live
+            pump_live.set_on(on)
+        except Exception:
+            store.kv_set("pump_live", on)
+    else:
+        try:
+            d = json.loads(store.kv_get("notify_prefs", "{}") or "{}")
+        except Exception:
+            d = {}
+        d[kind] = on
+        store.kv_set("notify_prefs", json.dumps(d))
+    return prefs()
 
 
 def when(ts):
@@ -54,22 +104,50 @@ def status():
     return {"last": last, "loop": hb, "bot": bot}
 
 
-def send(kind, text):
-    """-> True if sent. Never raises."""
+def listing():
+    """rows of the Alerts page: every alert type + every screener script, each with its ON/OFF and the last attempt"""
+    pr, last = prefs(), status()["last"]
+    rows = []
+    for k in KINDS:
+        info = ""
+        if k == "renko":
+            try:
+                r = store.kv_get("renko_status", {}) or {}
+                info = ("%d coins, aakhri scan %s, aaj %d alert" % (r.get("coins", 0), when(r["last_scan"]) if r.get("last_scan") else "abhi nahi hua", r.get("today", 0))) + (", error: " + r["err"] if r.get("err") else "")
+            except Exception:
+                pass
+        rows.append({"kind": k, "name": NAMES[k], "on": pr[k], "last": last.get(k), "info": info})
     try:
-        if not prefs().get(kind):
+        for x in store.scripts_get() or []:
+            k = "script:%s" % x["id"]
+            rows.append({"kind": k, "name": "Script: %s (%s)" % (x.get("name"), x.get("tf")), "on": bool(x.get("on")), "last": last.get(k), "info": ""})
+    except Exception:
+        pass
+    return rows
+
+
+def send(kind, text, check=None):
+    """-> True if sent. Never raises. THE one place that decides: the switch is read right now, at send time (check() = an extra last-moment test)."""
+    try:
+        sc = str(kind).startswith("script:")
+        on = _script_on(kind[7:]) if sc else bool(prefs().get(kind))
+        if on and check is not None:
+            on = bool(check())
+        if not on:
             _note(kind, "off (switch)")
             return False
-        day = time.strftime("%Y%m%d", time.gmtime(time.time() + 19800))
-        key = "notify_cnt_%s" % kind
-        c = json.loads(store.kv_get(key, "{}") or "{}")
-        if c.get("d") != day:
-            c = {"d": day, "n": 0}
-        if c["n"] >= CAP:
-            _note(kind, "cap %d/day reached" % CAP)
-            return False
-        c["n"] += 1
-        store.kv_set(key, json.dumps(c))
+        cap = None if sc else CAPS.get(kind, CAP)
+        if cap is not None:
+            day = time.strftime("%Y%m%d", time.gmtime(time.time() + 19800))
+            key = "notify_cnt_%s" % kind
+            c = json.loads(store.kv_get(key, "{}") or "{}")
+            if c.get("d") != day:
+                c = {"d": day, "n": 0}
+            if c["n"] >= cap:
+                _note(kind, "cap %d/day reached" % cap)
+                return False
+            c["n"] += 1
+            store.kv_set(key, json.dumps(c))
         import archive
         r = archive.tg_message(text)
         _note(kind, "sent" if r.get("ok") else "Telegram error: %s" % str(r.get("error"))[:100])

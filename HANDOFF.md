@@ -93,3 +93,14 @@ t3.micro Sydney, Elastic IP 52.65.195.181 attached, credit mode Standard, termin
 
 ### Memory
 /areas/pump-screener.md (user memory) has the basics; profile says Hinglish short, tables, 2-4 questions.
+
+## 11 Dec 2026 - Alerts page + Renko pattern alerts (built from Softer_Alerts_Renko_Summary.pdf)
+User's ask: one Alerts section, every alert its own ON/OFF ("ek baar off to off"); alerts he switched off kept arriving; new Renko pattern alerts on Telegram (pattern, not a setup: no SL/target in the text). Earlier he sent 3 AAVE 5m screenshots (reversal at the bottom after a long red-brick fall; long off swing level 92.59, SL 92.03, TP 93.80).
+Why "off but still sends": only unusual/narr/gainers/setup10 used notify_tg.send; SPIKE (screener.spike_once), PUMP (pump_live._tg) and script alerts (screener.run_once, ON-list built once per multi-minute cycle) called archive.tg_message directly.
+Built:
+- notify_tg.py: KINDS now + spike, pump, renko; send(kind,text,check=None) is the ONE place; reads the switch at send time; `script:<id>` kinds follow each script's own ON; spike = screener_cfg.spike.on, pump = pump_live switch; caps: 30/day for the old 4, renko 100/day, spike/pump/scripts unlimited (as before); set_pref/listing() for the page.
+- screener.py: set_script_on(); run_once re-checks the script switch per coin and right before each alert; SPIKE and script alerts go through notify_tg.send. pump_live._tg -> notify_tg.send("pump").
+- api.py /api/alerts (GET list, POST {kind,on}); app.html new "Alerts" page (menu) with last attempt + Renko coin count/last scan. /api/notify/prefs and the Settings card stay.
+- renko_alerts.py (started in main.py): 5m+15m, brick = ATR14 of that TF (kept unless ATR moves >25%), 100 coins/day (24h vol >= $1M, no BTC/ETH/gold/silver, not pumped/dumped: last 3 days no daily move >18% or range >30%, 7d move <=40%; rank = avg of volume rank + movement rank), closed candles only, loop every 5 min, scans nothing when the switch is OFF. Pattern: run >=3 bricks, reversal brick R, next brick N continues old trend; alert when price has gone >=2 bricks away from R and returns: L1 (brick at R's level), L2 (at N's level), BRK (brick breaks R); once per level (kv renko_seen, 3 days); alert direction = new brick's direction. Trend: 1D candles SMA20; 4h candle + 4h renko; 1h renko. Allowed if with 1D, else needs 4h candle/4h renko/1h renko with it. Brick geometry: up cell k=[k,k+1), continue up u>=k+2, reverse down u<=k-1; down cell k continue u<=k-1, reverse up u>=k+2.
+- Tests: test_renko_alerts.py (fake data), test_notify.py updated. All existing tests pass. NOT tested on real CoinDCX candles (sandbox has no access): watch the Alerts page Renko row after deploy (coins, last scan, error).
+- Assumptions to confirm with user: "run >=3 bricks before R", "away >=2 bricks", 3 candles freshness, volume floor $1M.

@@ -358,6 +358,14 @@ def handle(method, path, headers, body, client_ip="?"):
                 except ValueError as e:
                     return _r(400, {"error": str(e)})
             return _r(200, dict(notify_tg.prefs(), status=notify_tg.status()))
+        if p == "/api/alerts":  # Alerts page: every alert type with its own ON/OFF
+            import notify_tg
+            if method == "POST":
+                try:
+                    notify_tg.set_pref(str(data.get("kind", "")), bool(data.get("on")))
+                except ValueError as e:
+                    return _r(400, {"error": str(e)})
+            return _r(200, {"rows": notify_tg.listing()})
         if p == "/api/ages":  # when each data source was last refreshed (unix seconds), for the "updated X ago" line on pages
             import market_live
             t = time.time()

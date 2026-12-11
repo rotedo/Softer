@@ -76,6 +76,11 @@ async def main():
         setups10.start()  # 10% target scanner, timer set on the Lab results page
     except Exception as e:
         print('setups10 not started:', e)
+    try:
+        import renko_alerts
+        renko_alerts.start()  # Renko pattern alerts (Telegram), ON/OFF on the Alerts page
+    except Exception as e:
+        print('renko_alerts not started:', e)
     https_proxy.autostart()  # free HTTPS link, only if you switched it on in Settings
     try:
         import tg_bot
