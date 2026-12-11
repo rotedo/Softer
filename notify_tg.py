@@ -8,6 +8,10 @@ NAMES = {"unusual": "Unusual coins (naya coin pakda gaya)", "narr": "Naya hot na
          "setup10": "10% target setup (Lab page scanner)", "spike": "SPIKE (kuch minute me tez chaal)", "pump": "PUMP system ke saare message",
          "renko": "RENKO pattern (5m aur 15m, 100 coins)",
          "entry": "ENTRY setup (2-3 din swing, min 12% target, 200 EMA + RSI + 1h Renko)"}
+# 11 Dec 2026: owner asked to switch these OFF IN CODE (the UI switches did not stop them). Only "renko" and "entry" stay alive.
+# To bring one back: remove it from HARD_OFF (script alerts: set HARD_OFF_SCRIPTS = False).
+HARD_OFF = ("unusual", "narr", "gainers", "setup10", "spike", "pump")
+HARD_OFF_SCRIPTS = True
 CAP = 30                                   # per day per kind (the 4 original kinds)
 CAPS = {"renko": 100, "entry": 20, "spike": None, "pump": None}   # None = no daily cap (they never had one)
 
@@ -43,6 +47,8 @@ def prefs():
         d = {}
     out = {k: bool(d.get(k, True)) for k in KINDS}
     out["spike"], out["pump"] = _spike_on(), _pump_on()      # these two ARE the SPIKE setting and the pump scanner switch
+    for k in HARD_OFF:
+        out[k] = False
     return out
 
 
@@ -137,6 +143,9 @@ def send(kind, text, check=None):
     """-> True if sent. Never raises. THE one place that decides: the switch is read right now, at send time (check() = an extra last-moment test)."""
     try:
         sc = str(kind).startswith("script:")
+        if kind in HARD_OFF or (sc and HARD_OFF_SCRIPTS):
+            _note(kind, "off (code)")
+            return False
         on = _script_on(kind[7:]) if sc else bool(prefs().get(kind))
         if on and check is not None:
             on = bool(check())

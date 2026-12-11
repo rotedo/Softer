@@ -1,6 +1,7 @@
 import tempfile, os, store
 store.reset_for_tests(os.path.join(tempfile.mkdtemp(), "a.db"))
 import notify_tg as N, archive, unusual_log as U, narr_track as T
+N.HARD_OFF, N.HARD_OFF_SCRIPTS = (), False   # this test checks the switch logic itself; the code-level OFF has its own test
 sent = []
 archive.tg_message = lambda t: sent.append(t) or {"ok": True}
 _b = (1_700_000_000 // 86400) * 86400
