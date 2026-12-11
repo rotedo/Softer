@@ -399,6 +399,9 @@ def handle(method, path, headers, body, client_ip="?"):
         if p == "/api/unusual":  # Unusual coins page, live CoinDCX board
             import app_tools
             return _r(200, app_tools.unusual_page(_q(qs, "vx", 3, float), _q(qs, "c60", 2, float), _q(qs, "minq", 100000, float)))
+        if p == "/api/movement":  # Movement board: coins that move a lot, one-sided, with RSI (candles + Renko) and EMA distance
+            import movement
+            return _r(200, movement.page(_q(qs, "sort", "ema"), _q(qs, "follow", 1, float) > 0, int(_q(qs, "n", 40, float))))
         if p == "/api/narr/history":
             return _r(200, store.narr_hist(_q(qs, "id", ""), _q(qs, "days", 30, float)))
         if p == "/api/narratives":
