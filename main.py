@@ -81,6 +81,11 @@ async def main():
         renko_alerts.start()  # Renko pattern alerts (Telegram), ON/OFF on the Alerts page
     except Exception as e:
         print('renko_alerts not started:', e)
+    try:
+        import entry_scan
+        entry_scan.start()  # ENTRY setups (Telegram), ON/OFF on the Alerts page
+    except Exception as e:
+        print('entry_scan not started:', e)
     https_proxy.autostart()  # free HTTPS link, only if you switched it on in Settings
     try:
         import tg_bot

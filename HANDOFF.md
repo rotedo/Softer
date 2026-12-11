@@ -47,6 +47,10 @@ t3.micro Sydney, Elastic IP 52.65.195.181 attached, credit mode Standard, termin
 - setups10.py: live 10% long/short scanner + AI + timer on Lab results page (setups from lab_results/setups10.json). Not verified on the live server yet. Backtest period was a falling market: random SHORT also made money, so 'pass' short setups are weak evidence.
 - Renko brick board was built and REMOVED (owner disliked it). Draw pad is bigger with a straight-line tool. Narratives fall back to last saved list when CoinGecko refuses (owner's exact error not seen: ask screenshot).
 
+## 11 Dec 2026 - ENTRY scanner (entry_scan.py, NEW, fake-data tested only)
+- Owner wants a 2-3 day swing entry alert (min 12% target, 5x): only CoinDCX futures coins (renko_alerts._candidates), side by 4h EMA200 (above = LONG only, below = SHORT only), RSI(14) 1h/4h/1d must agree, trigger = 1h Renko (brick = ATR14) pullback: run >=3 bricks, 1-3 against, new brick with trend; SL beyond the pullback bricks (<= 8%, RR >= 1.5); target 12% (weak) or 20% if strength >= 2 of 3 (7d vs BTC, 1h volume 1.5x, hot narrative).
+- Telegram kind 'entry' (Alerts page switch, cap 20/day, scan every 5 min, only when switch ON). Test: test_entry_scan.py. RSI/strength thresholds are first guesses, NOT backtested: next step = backtest on 30 days of real CoinDCX candles (like lab45) before trusting them.
+
 ## 8-9 Dec 2026 update (NEWEST, read this first)
 ### 9 Dec evening (NEWEST)
 - 10 Dec: lab45 (Renko) rerun with SMA20 trend, glitch-candle cleanup, phone-friendly report (lab_results/renko_test.md on branch lab45). First full run: 1h pullback brick 1x exit 'next opposite brick' + 1-day rule was profitable on all 3 slices; read the rerun before claiming anything. Table 'Rs' sums are over ALL coins, not one account.

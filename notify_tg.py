@@ -3,12 +3,13 @@ Daily cap per kind so Telegram never floods. Time is always written exactly (12-
 import json, time
 import store
 
-KINDS = ("unusual", "narr", "gainers", "setup10", "spike", "pump", "renko")
+KINDS = ("unusual", "narr", "gainers", "setup10", "spike", "pump", "renko", "entry")
 NAMES = {"unusual": "Unusual coins (naya coin pakda gaya)", "narr": "Naya hot narrative", "gainers": "Naye top gainers (top-10 mein aaye)",
          "setup10": "10% target setup (Lab page scanner)", "spike": "SPIKE (kuch minute me tez chaal)", "pump": "PUMP system ke saare message",
-         "renko": "RENKO pattern (5m aur 15m, 100 coins)"}
+         "renko": "RENKO pattern (5m aur 15m, 100 coins)",
+         "entry": "ENTRY setup (2-3 din swing, min 12% target, 200 EMA + RSI + 1h Renko)"}
 CAP = 30                                   # per day per kind (the 4 original kinds)
-CAPS = {"renko": 100, "spike": None, "pump": None}   # None = no daily cap (they never had one)
+CAPS = {"renko": 100, "entry": 20, "spike": None, "pump": None}   # None = no daily cap (they never had one)
 
 
 def _spike_on():
@@ -113,6 +114,12 @@ def listing():
         if k == "renko":
             try:
                 r = store.kv_get("renko_status", {}) or {}
+                info = ("%d coins, aakhri scan %s, aaj %d alert" % (r.get("coins", 0), when(r["last_scan"]) if r.get("last_scan") else "abhi nahi hua", r.get("today", 0))) + (", error: " + r["err"] if r.get("err") else "")
+            except Exception:
+                pass
+        if k == "entry":
+            try:
+                r = store.kv_get("entry_status", {}) or {}
                 info = ("%d coins, aakhri scan %s, aaj %d alert" % (r.get("coins", 0), when(r["last_scan"]) if r.get("last_scan") else "abhi nahi hua", r.get("today", 0))) + (", error: " + r["err"] if r.get("err") else "")
             except Exception:
                 pass
