@@ -1,0 +1,28 @@
+name: lab48
+# Combo v2 (7-day extension + Rs1000 account sim). Runs on branch lab48 only, never touches main (the server is not restarted)
+on:
+  push:
+    branches: ["lab48"]
+    paths: ["lab48.trigger"]
+permissions:
+  contents: write
+jobs:
+  study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Study
+        run: |
+          pip install numpy websockets
+          python -u lab48.py
+      - name: Save result
+        run: |
+          git config user.name "lab48"
+          git config user.email "lab48@users.noreply.github.com"
+          git add lab_results
+          git commit -m "lab48 result" || exit 0
+          git push origin HEAD:lab48
