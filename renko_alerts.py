@@ -10,9 +10,13 @@ import store, notify_tg
 
 TFS = {"5m": 5, "15m": 15}
 CODES = {5: "5", 15: "15", 60: "60", 240: "240", 1440: "1D"}
-MAX_COINS, MIN_Q24, MIN_RUN, MIN_AWAY, LOOP_S = 100, 1_000_000, 3, 2, 300
+MAX_COINS, MIN_Q24, MIN_RUN, MIN_AWAY, LOOP_S = 100, 1_000_000, 3, 2, 90
+EMA_N, MAX_PULL = 6, 3                 # fast EMA on Renko brick closes (owner: 6 EMA); pullback of 1..3 bricks
+LATE_KINDS_ON = False                  # 11 Dec: L1/L2/BRK come AFTER the move (price must go 2 bricks away and come back) = too late: off
+TTL = {5: 55, 15: 170}                 # candle cache seconds (was 270 / 870 = alerts up to ~10 min late)
 SKIP = ("BTC", "ETH", "XAU", "XAG", "PAXG", "XAUT", "GOLD", "SILVER")
-KIND_TXT = {"L1": "Level: price wapas reversal brick ke level par", "L2": "After-brick level: price reversal ke baad wali brick ke level par",
+KIND_TXT = {"PB": "Pullback khatam + 6 EMA tooti, trend ke saath entry (abhi)", "REV": "Lambi run ke baad PEHLI reversal brick (top/bottom se, abhi)",
+            "L1": "Level: price wapas reversal brick ke level par", "L2": "After-brick level: price reversal ke baad wali brick ke level par",
             "BRK": "Break: price reversal brick ko tod kar nikla"}
 ST = {"on": False}
 _L = threading.Lock()
@@ -153,6 +157,54 @@ def find_alerts(br):
     return hits
 
 
+
+# ---------- EARLY signals (alert on the brick that forms the entry, not later) ----------
+def brick_closes(br, size):
+    return [(b["c"] + 1) * size if b["d"] == 1 else b["c"] * size for b in br]
+
+
+def ema_series(vals, n):
+    if not vals:
+        return []
+    k, e, out = 2.0 / (n + 1), vals[0], []
+    for v in vals:
+        e = v * k + e * (1 - k)
+        out.append(e)
+    return out
+
+
+def early_signals(br, size, ema_n=None):
+    """newest brick only. -> list of dicts {kind:'PB'|'REV', d, sl}.
+    PB  = run >= MIN_RUN bricks one way (d), pullback of 1..MAX_PULL bricks against it, newest brick goes with d again AND its close crosses
+          back through the EMA (short: closes below it after the pullback was at/above it; long: mirror). SL beyond the pullback bricks.
+    REV = newest brick is the FIRST brick against a run of >= MIN_RUN bricks (turn at the top/bottom). SL = far end of the last opposite brick."""
+    n = ema_n or EMA_N
+    out = []
+    if size <= 0 or len(br) < MIN_RUN + 2:
+        return out
+    i, d = len(br) - 1, br[-1]["d"]
+    bc = brick_closes(br, size)
+    em = ema_series(bc, n)
+    # REV
+    if all(br[i - 1 - j]["d"] == -d for j in range(MIN_RUN)):
+        sl = br[i - 1]["c"] * size if d == 1 else (br[i - 1]["c"] + 1) * size      # far end of the LAST opposite brick (low for long, top for short)
+        out.append({"kind": "REV", "d": d, "sl": sl})
+    # PB
+    j, pull = i - 1, 0
+    while j >= 0 and br[j]["d"] == -d and pull <= MAX_PULL:
+        pull, j = pull + 1, j - 1
+    if 1 <= pull <= MAX_PULL and j >= 0:
+        run = 0
+        while j - run >= 0 and br[j - run]["d"] == d:
+            run += 1
+        if run >= MIN_RUN:
+            pb = range(i - pull, i)
+            crossed = (bc[i] < em[i] and any(bc[k] >= em[k] for k in pb)) if d == -1 else (bc[i] > em[i] and any(bc[k] <= em[k] for k in pb))
+            if crossed:
+                lo, hi = min(br[k]["c"] for k in pb), max(br[k]["c"] for k in pb)
+                out.append({"kind": "PB", "d": d, "sl": lo * size if d == 1 else (hi + 1) * size})
+    return out
+
 # ---------- trend ----------
 def _sma_dir(rows, n=20):
     if len(rows) < n:
@@ -267,31 +319,46 @@ def scan_coin(c, seen):
     """-> list of alert dicts for one coin (both timeframes). seen is updated in place."""
     out, tr = [], None
     for tf, m in TFS.items():
-        rows = candles(c["pair"], m, 2 if m == 5 else 6, m * 60 - 30)
+        rows = candles(c["pair"], m, 2 if m == 5 else 6, TTL[m])
         if len(rows) < 40:
             continue
         sz = brick_size(c["pair"], tf, rows)
         br = bricks(rows, sz, m * 60)
-        for i, kind, rec in find_alerts(br):
-            b = br[i]
-            if time.time() - b["t"] > 3 * m * 60:       # old news: only bricks of the last 3 candles
-                continue
-            key = "%s|%s|%s|%d" % (c["pair"], tf, kind, br[rec["r"]]["t"])
+        if not br:
+            continue
+        found = []
+        b = br[-1]
+        if time.time() - b["t"] <= 3 * m * 60:                      # only a brick of the last 3 candles is news
+            for e in early_signals(br, sz):
+                found.append((e["kind"], b["d"], b["t"], e["sl"], b["c"], sz))
+        if LATE_KINDS_ON:
+            for i, kind, rec in find_alerts(br):
+                bb = br[i]
+                if time.time() - bb["t"] <= 3 * m * 60:
+                    found.append((kind, bb["d"], bb["t"], None, bb["c"], sz))
+        for kind, d, t, sl, cell, size in found:
+            key = "%s|%s|%s|%d" % (c["pair"], tf, kind, t)
             if key in seen:
                 continue
             if tr is None:
                 tr = trend(c["pair"])
-            if not allowed(b["d"], tr):
-                seen[key] = time.time()    # judged once: not re-checked every 5 minutes
+            seen[key] = time.time()    # judged once: not re-checked every scan
+            if not allowed(d, tr):
                 continue
-            seen[key] = time.time()
-            out.append({"sym": c["sym"], "tf": tf, "d": b["d"], "kind": kind, "t": b["t"], "tr": tr})
+            px = rows[-1][4]
+            out.append({"sym": c["sym"], "tf": tf, "d": d, "kind": kind, "t": t, "tr": tr, "px": px, "sl": sl,
+                        "risk": (abs(px / sl - 1) * 100 if sl else None)})
     return out
 
 
+def _fmt(x):
+    return ("%.4f" % x) if x < 100 else ("%.2f" % x)
+
+
 def text(a):
-    return "%s %s %s | RENKO %s\n%s\nTrend: %s\n%s" % ("🟢" if a["d"] > 0 else "🔴", a["sym"], "LONG" if a["d"] > 0 else "SHORT", a["tf"],
-                                                      KIND_TXT[a["kind"]], trend_txt(a["tr"]), notify_tg.when(a["t"]))
+    sl = ("\nAbhi ~%s | SL %s (%.1f%%)" % (_fmt(a["px"]), _fmt(a["sl"]), a["risk"])) if a.get("sl") else ""
+    return "%s %s %s | RENKO %s\n%s%s\nTrend: %s\n%s" % ("🟢" if a["d"] > 0 else "🔴", a["sym"], "LONG" if a["d"] > 0 else "SHORT", a["tf"],
+                                                      KIND_TXT[a["kind"]], sl, trend_txt(a["tr"]), notify_tg.when(a["t"]))
 
 
 def scan_once(coins=None):

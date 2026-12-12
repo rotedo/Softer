@@ -77,3 +77,38 @@ assert len(sent) == 100
 N.set_pref("renko", False)
 assert R.scan_once(coins=[]) == (0, 0)
 print("RENKO OK")
+
+# --- EARLY signals: alert on the brick that forms the entry
+def _walk(pts):
+    out = [pts[0]]
+    for a, b in zip(pts, pts[1:]):
+        s = 1 if b > a else -1
+        out += list(range(a + s, b + s, s))
+    return out
+def _br(pts):
+    rr = [[1_700_000_000 + i * 300, p, p + .01, p - .01, p, 1e6] for i, p in enumerate(_walk(pts))]
+    return R.bricks(rr, 1, 300)
+# downtrend 30->20, pullback to 23, then falls again: PB short must fire on the FIRST brick that crosses back below the 6 EMA
+b = _br([30, 20, 23, 21])
+print("PB bricks", [x["d"] for x in b][-8:], [(e["kind"], e["d"], e["sl"]) for e in R.early_signals(b, 1)])
+pb = [e for e in R.early_signals(b, 1) if e["kind"] == "PB"]
+assert pb and pb[0]["d"] == -1 and pb[0]["sl"] >= 23, pb
+# the same pattern one brick EARLIER (still pulling back, no cross yet) gives no PB
+b0 = _br([30, 20, 23])
+assert not [e for e in R.early_signals(b0, 1) if e["kind"] == "PB"]
+# REV: first brick against a run of >= 3 bricks = alert at the bottom (long), SL under that brick
+b = _br([30, 20, 22])
+rev = [e for e in R.early_signals(b, 1) if e["kind"] == "REV"]
+print("REV", [x["d"] for x in b][-4:], rev)
+assert rev and rev[0]["d"] == 1 and rev[0]["sl"] == 20, rev
+# mirror: uptrend, top reversal = SHORT
+b = _br([10, 20, 18])
+rev = [e for e in R.early_signals(b, 1) if e["kind"] == "REV"]
+assert rev and rev[0]["d"] == -1
+# a straight run alone is not a signal
+assert R.early_signals(_br([10, 25]), 1) == []
+# late kinds are off, text carries price and SL
+assert R.LATE_KINDS_ON is False and R.LOOP_S <= 90 and R.EMA_N == 6
+t = R.text({"sym": "XUSDT", "tf": "5m", "d": -1, "kind": "PB", "t": 1_700_000_000, "tr": {"1D": -1, "4h": -1, "4hR": -1, "1hR": -1}, "px": 24.5, "sl": 25.0, "risk": 2.0})
+assert "SHORT" in t and "SL 25.00" in t and "6 EMA" in t, t
+print("EARLY RENKO OK")

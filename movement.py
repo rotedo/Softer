@@ -1,6 +1,6 @@
 """MOVEMENT board (app page 'Movement', info only, nothing saved): which CoinDCX futures coins move a lot in a short time and in ONE direction.
 Per coin: avg 15m range %, 4h-zone swing % (bottom to top), one-sidedness (efficiency ratio), leverage needed for +100% on a typical 4h swing,
-RSI(14) on candles AND on Renko bricks (15m, 1h), distance to the fast EMA on 15m (EMA_FAST, default 9: owner wrote '6 EMA', confirm), trend side.
+RSI(14) on candles AND on Renko bricks (15m, 1h), distance to the fast EMA on 15m (EMA_FAST = 6, owner confirmed 12 Dec), trend side.
 Sort: 'ema' = closest to the EMA first (among coins that pass the movement filter), 'move' = biggest movement first.
 Real CoinDCX candles only (renko_alerts.candles). Never raises into the app."""
 import threading, time
@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 import renko_alerts as R
 import entry_scan as E
 
-EMA_FAST = 9
+EMA_FAST = 6
 MIN_MOVE15, MIN_ER, TTL, MAX_COINS = 0.35, 0.18, 300, 150
 ST = {"on": False, "rows": [], "ts": 0, "err": "", "busy": False}
 _L = threading.Lock()
